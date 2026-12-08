@@ -11,8 +11,10 @@
 //  - UASA / Matriks Pembelajaran Tahun 4 (MPT4): Panduan Pengurusan dan
 //    Pentadbiran UASA (perkara 11.3) — A 82–100, B 66–81, C 50–65,
 //    D 35–49, E 20–34, F 0–19. Tiada markah lulus/gagal.
-//  - Tingkatan 4–5: skala gred SPM yang digunakan sekolah
-//    (A+ 90–100 … G 0–39), nilai gred GP A+=0 … G=9.
+//  - Tingkatan 4–5: skala gred lazim sekolah gaya SPM
+//    (A+ 90–100 … G 0–39), nilai gred GP A+=0 … G=9. Lembaga Peperiksaan
+//    TIDAK menerbitkan julat tetap — sempadan gred SPM sebenar ditetapkan
+//    setiap tahun, jadi admin boleh menyunting skala ini dalam Panel Admin.
 //  - TP 1–6: Panduan Pelaksanaan Pentaksiran Bilik Darjah (PBD).
 // =====================================================================
 
@@ -75,10 +77,10 @@ export const DEFAULT_GRADING = {
     },
     spm: {
       id: 'spm',
-      name: 'Skala Gred SPM',
+      name: 'Skala Gred SPM (amalan sekolah)',
       short: 'SPM',
       appliesTo: 'Tingkatan 4–5',
-      source: 'Lembaga Peperiksaan — skala gred SPM (GP: A+=0 … G=9)',
+      source: 'Skala lazim sekolah (GP: A+=0 … G=9). Lembaga Peperiksaan tidak menerbitkan julat tetap; sempadan gred SPM sebenar ditetapkan setiap tahun',
       hasPass: true,
       passMin: 40,
       minimumGrade: 'E',

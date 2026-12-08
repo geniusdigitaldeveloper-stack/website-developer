@@ -66,7 +66,7 @@ export default function Settings() {
     if (!f) return;
     setBusy('logo');
     try {
-      const url = await resizeImageFile(f, 320);
+      const url = await resizeImageFile(f, 320, 90000);
       toast.saved(await updateTeacher(uid, { schoolLogo: url }), 'Logo sekolah dikemas kini');
     } catch (err) {
       toast.error(err?.message || 'Gagal memuat naik logo.');

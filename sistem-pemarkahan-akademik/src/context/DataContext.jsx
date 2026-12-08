@@ -126,6 +126,7 @@ export function DataProvider({ children }) {
     if (!app.appName) app.appName = DEFAULT_APP.appName;
     return {
       app,
+      appRaw: appSettings,
       grading,
       gradingSource: gradingRaw ? 'firestore' : 'default',
       gradingLoaded,

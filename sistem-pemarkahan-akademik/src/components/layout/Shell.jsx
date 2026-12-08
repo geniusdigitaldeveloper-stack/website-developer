@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutDashboard, Users, BarChart3, Printer, Settings, ShieldCheck, LogOut, CloudCheck, CloudOff, RefreshCw, Cloud, BadgeCheck, Radar } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -8,6 +8,8 @@ import { logout } from '../../lib/auth.js';
 import { useNow, fmtDate, fmtTime, greeting } from '../../lib/useClock.js';
 import { Avatar } from '../ui/Misc.jsx';
 import { page } from '../ui/motion.js';
+import { useKpmWatch } from '../../lib/kpmWatch.js';
+import { compareReport } from '../../lib/kpmCompare.js';
 
 export const NAV = [
   { path: '/', label: 'Papan Pemuka', short: 'Utama', icon: LayoutDashboard, match: [''] },
@@ -136,7 +138,10 @@ function Topbar() {
   const { teacher, grading, gradingSource, watch } = useData();
   const name = (teacher?.name || user?.displayName || '').split(' ').slice(0, 2).join(' ');
   const hello = `${greeting(now)}${name ? `, Cikgu ${name}` : ''}`;
-  const watchAlert = isAdmin && watch?.latestHash && watch.latestHash !== watch.ackHash;
+  // Admin sahaja: laporan pemantau KPM dibandingkan dengan skim AKTIF
+  const { report } = useKpmWatch(isAdmin);
+  const diff = useMemo(() => (report ? compareReport(report, grading) : null), [report, grading]);
+  const watchAlert = isAdmin && !!report && report.hash !== watch?.ackHash && ((diff?.changes.length || 0) > 0 || report.status === 'review');
   return (
     <header className="no-print flex flex-wrap items-center justify-between gap-3 px-4 pb-2 pt-4 sm:px-6 lg:px-8 lg:pt-6">
       <div className="flex min-w-0 items-center gap-3">

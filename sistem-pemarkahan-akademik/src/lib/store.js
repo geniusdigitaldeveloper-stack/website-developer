@@ -65,7 +65,14 @@ export function watchSetting(id, cb, onErr) {
 const TEACHER_KEYS = ['name', 'schoolName', 'schoolLogo', 'phone'];
 export function updateTeacher(uid, patch) {
   const data = { updatedAt: serverTimestamp() };
-  for (const k of TEACHER_KEYS) if (k in patch) data[k] = typeof patch[k] === 'string' ? patch[k].slice(0, k === 'schoolLogo' ? 300000 : 160) : patch[k];
+  for (const k of TEACHER_KEYS) {
+    if (!(k in patch)) continue;
+    const v = typeof patch[k] === 'string' ? patch[k] : '';
+    if (k === 'schoolLogo') {
+      if (v && (v.length > 120000 || !v.startsWith('data:image/'))) return Promise.reject(new Error('Logo terlalu besar atau format tidak sah.'));
+      data[k] = v;
+    } else data[k] = v.slice(0, 160);
+  }
   return safeWrite(updateDoc(teacherDoc(uid), data));
 }
 
@@ -279,7 +286,11 @@ export function saveAppSettings(patch, adminUid) {
   const data = { updatedAt: serverTimestamp(), updatedBy: String(adminUid || "").slice(0, 128) };
   if ('appName' in patch) data.appName = String(patch.appName || '').slice(0, 80);
   if ('tagline' in patch) data.tagline = String(patch.tagline || '').slice(0, 160);
-  if ('logo' in patch) data.logo = String(patch.logo || '');
+  if ('logo' in patch) {
+    const v = String(patch.logo || '');
+    if (v && (v.length > 300000 || !v.startsWith('data:image/'))) return Promise.reject(new Error('Logo terlalu besar atau format tidak sah.'));
+    data.logo = v;
+  }
   return safeWrite(setDoc(settingsDoc('app'), data, { merge: true }));
 }
 
@@ -316,7 +327,12 @@ export function setTeacherDisabled(uid, disabled) {
 }
 
 export async function adminCounts() {
-  const out = { students: null, classes: null };
+  const out = { teachers: null, students: null, classes: null };
+  try {
+    out.teachers = (await getCountFromServer(collection(db, COL.teachers))).data().count;
+  } catch {
+    /* abaikan */
+  }
   try {
     out.students = (await getCountFromServer(collectionGroup(db, COL.students))).data().count;
   } catch {
