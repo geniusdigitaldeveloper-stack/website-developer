@@ -22,7 +22,6 @@ export function DataProvider({ children }) {
   const [appSettings, setAppSettings] = useState(null);
   const [gradingRaw, setGradingRaw] = useState(null);
   const [gradingLoaded, setGradingLoaded] = useState(false);
-  const [watch, setWatch] = useState(null);
   const [teacher, setTeacher] = useState(null);
   const [classes, setClasses] = useState([]);
   const [students, setStudents] = useState([]);
@@ -32,7 +31,7 @@ export function DataProvider({ children }) {
   const [error, setError] = useState('');
   const lastVersion = useRef(null);
 
-  // Tetapan awam aplikasi (logo/nama) — dari tetapan.json di GitHub
+  // Tetapan aplikasi (logo/nama) yang ditetapkan admin
   useEffect(() => watchSetting('app', (d) => setAppSettings(d), () => setAppSettings(null)), []);
 
   // Skim gred KPM aktif — perubahan admin terus dikira semula
@@ -51,10 +50,8 @@ export function DataProvider({ children }) {
       },
       () => setGradingLoaded(true)
     );
-    const u3 = watchSetting('watch', setWatch, () => setWatch(null));
     return () => {
       u1();
-      u3();
     };
   }, [uid, toast]);
 
@@ -126,7 +123,6 @@ export function DataProvider({ children }) {
       gradingSource: gradingRaw ? 'tetapan' : 'default',
       gradingLoaded,
       ai: { enabled: false },
-      watch,
       teacher,
       classes,
       classById,
@@ -137,7 +133,7 @@ export function DataProvider({ children }) {
       online,
       error
     };
-  }, [appSettings, grading, gradingRaw, gradingLoaded, watch, teacher, classes, students, loaded, sync, online, error]);
+  }, [appSettings, grading, gradingRaw, gradingLoaded, teacher, classes, students, loaded, sync, online, error]);
 
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;
 }

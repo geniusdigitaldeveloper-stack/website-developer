@@ -1,14 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Users, BarChart3, Printer, Settings, ShieldCheck, HardDrive, BadgeCheck, Radar, DatabaseBackup } from 'lucide-react';
+import { LayoutDashboard, Users, BarChart3, Printer, Settings, ShieldCheck, HardDrive, BadgeCheck, DatabaseBackup } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useData } from '../../context/DataContext.jsx';
 import { navigate } from '../../lib/router.js';
 import { useNow, fmtDate, fmtTime, greeting } from '../../lib/useClock.js';
 import { Avatar } from '../ui/Misc.jsx';
 import { page } from '../ui/motion.js';
-import { useKpmWatch } from '../../lib/kpmWatch.js';
-import { compareReport } from '../../lib/kpmCompare.js';
 
 export const NAV = [
   { path: '/', label: 'Papan Pemuka', short: 'Utama', icon: LayoutDashboard, match: [''] },
@@ -126,17 +124,13 @@ function shortName(full) {
 
 function Topbar() {
   const now = useNow(1000);
-  const { user, isAdmin } = useAuth();
-  const { teacher, grading, gradingSource, watch } = useData();
+  const { user } = useAuth();
+  const { teacher, grading, gradingSource } = useData();
   const raw = teacher?.name || user?.displayName || '';
   // Nama yang sekadar salinan e-mel (cth. akaun admin tanpa nama) tidak dipaparkan sebagai "Cikgu admin"
   const emailLocal = (user?.email || '').split('@')[0].toLowerCase();
   const name = raw && raw.trim().toLowerCase() !== emailLocal ? shortName(raw) : '';
   const hello = `${greeting(now)}${name ? `, Cikgu ${name}` : ''}`;
-  // Admin sahaja: laporan pemantau KPM dibandingkan dengan skim AKTIF
-  const { report } = useKpmWatch(isAdmin);
-  const diff = useMemo(() => (report ? compareReport(report, grading) : null), [report, grading]);
-  const watchAlert = isAdmin && !!report && report.hash !== watch?.ackHash && ((diff?.changes.length || 0) > 0 || report.status === 'review');
   return (
     <header className="no-print flex flex-wrap items-center justify-between gap-3 px-4 pb-2 pt-4 sm:px-6 lg:px-8 lg:pt-6">
       <div className="flex min-w-0 items-center gap-3">
@@ -153,11 +147,6 @@ function Topbar() {
         </div>
       </div>
       <div className="flex items-center gap-2">
-        {watchAlert && (
-          <button type="button" onClick={() => navigate('/admin?tab=pemantau')} className="chip chip-down !py-1.5" title="Pemantau KPM mengesan perubahan">
-            <Radar size={13} /> KPM berubah?
-          </button>
-        )}
         <span className="hidden items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-wine-800 sm:inline-flex" title={gradingSource === 'tetapan' ? 'Skim gred aktif daripada tetapan admin' : 'Skim gred lalai KPM'}>
           <BadgeCheck size={14} /> KPM {grading.version}
         </span>

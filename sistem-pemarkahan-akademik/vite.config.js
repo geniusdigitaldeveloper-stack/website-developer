@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 
 // Sistem Pemarkahan Akademik — Genius Digital
-// base './' + hash routing => boleh dihoskan di mana-mana (Firebase Hosting, GitHub Pages, subfolder).
+// base './' + penghala hash => berfungsi dari mana-mana folder.
 export default defineConfig({
   base: './',
   plugins: [
@@ -47,6 +47,6 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.js', 'test/**/*.test.js']
+    include: ['src/**/*.test.js']
   }
 });

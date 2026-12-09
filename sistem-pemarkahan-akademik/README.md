@@ -2,67 +2,51 @@
 
 Sistem pemarkahan murid untuk guru Sekolah Rendah & Sekolah Menengah, mengikut skim gred KPM
 terkini (UASA & Matriks Pembelajaran, SPM, Tahap Penguasaan TP1–TP6). Dibina dengan React + Vite +
-Tailwind + framer-motion (gaya kaca/glassmorphism, tema wain). **Tiada Firebase dan tiada log masuk** —
-aplikasi terus dibuka dari pautan GitHub Pages, dan data disimpan dalam peranti guru.
+Tailwind + framer-motion (gaya kaca/glassmorphism, tema wain). Tiada log masuk — sistem terus dibuka,
+dan data disimpan dalam peranti guru.
 
 ## Ciri utama
 
-- **Tanpa log masuk**: buka pautan dan terus guna. Data kelas & murid disimpan dalam pelayar peranti
-  (IndexedDB). **Tetapan → Data & sandaran**: muat turun fail sandaran (.json) dan pulihkan pada peranti lain.
+- **Tanpa log masuk**: data kelas & murid disimpan dalam pelayar peranti (IndexedDB).
+  **Tetapan → Data & sandaran**: muat turun fail sandaran (.json) dan pulihkan pada peranti lain.
 - **Tambah murid (4 cara + manual)**: Fail Excel (XLSX/XLS/CSV/ODS), Fail dari Peranti (PDF, Word, teks,
   HTML, JSON, gambar…), Kamera, Galeri Gambar. Nama murid, markah peperiksaan, gred & TP dikesan
   automatik; tajuk fail (cth. "Kelas: 4 Bestari", "UASA 2026", "Tingkatan 2") mengisi kelas, tahun &
   peperiksaan secara automatik. Semua data disemak & boleh diedit sebelum disimpan.
 - **Peperiksaan & TP berasingan** — tidak pernah digabungkan. Bahagian Sekolah Rendah & Sekolah Menengah.
-- **Butiran murid**: peratus peperiksaan & peratus TP di atas, graf garis tahun ke tahun (tahun di bawah,
-  subjek di kiri), keputusan akhir **MENINGKAT / MENURUN / KEKAL**, cadangan bagi subjek menurun & untuk
-  tahun hadapan, jadual perbezaan tahun ke tahun.
+- **Butiran murid**: peratus peperiksaan & peratus TP di atas, graf garis tahun ke tahun, keputusan akhir
+  **MENINGKAT / MENURUN / KEKAL**, cadangan bagi subjek menurun & untuk tahun hadapan, jadual perbezaan.
 - **Eksport / cetak**: Excel, PDF, Word dan cetak — pilih murid yang hendak dicetak.
-- **Tetapan guru**: nama sekolah, logo sekolah & nama kelas boleh ditulis / diedit bila-bila masa
-  (tidak wajib — sistem hanya memberi peringatan).
-- **Panel Admin** (`#/admin`): logo & nama sistem, skim gred KPM dan pemantau KPM. Admin urus melalui GitHub:
-  simpan dalam Panel Admin → **Muat turun tetapan.json** → muat naik ke folder `docs/` dalam repo.
-  Semua guru menerima tetapan baharu apabila membuka aplikasi.
-- **Luar talian**: PWA boleh dipasang; semua tab yang terbuka dikemas kini serentak.
-- **Responsif**: telefon (iPhone/Android), tablet/iPad, laptop, PC dan TV (antara muka diskalakan pada 2K/4K).
+- **Tetapan guru**: nama guru, nama sekolah, logo sekolah & nama kelas boleh diedit bila-bila masa (tidak wajib).
+- **Panel Admin** (`#/admin`): logo, nama & slogan sistem, dan skim gred KPM (edit, semak, simpan).
+- **Responsif**: telefon, tablet/iPad, laptop, PC dan TV (antara muka diskalakan pada 2K/4K). PWA boleh dipasang.
 
 ## Menjalankan
 
 ```bash
 npm install
-npm run dev        # pelayan pembangunan
-npm test           # ujian unit
-npm run build:pages  # bina ke ../docs untuk GitHub Pages
+npm run dev      # pelayan pembangunan
+npm test         # ujian unit
+npm run build    # binaan produksi ke dist/
 ```
 
-## Data & tetapan
+## Struktur
 
-| Apa | Di mana |
+| Folder / fail | Kandungan |
 | --- | --- |
-| Kelas, murid, markah, profil guru | Pelayar peranti guru (IndexedDB). Sandaran: Tetapan → Data & sandaran |
-| Nama sistem, slogan, logo, skim gred KPM | `docs/tetapan.json` di GitHub (diurus admin) |
-| Laporan pemantau KPM | `public/kpm-watch.json` (ditulis oleh aliran kerja GitHub) |
+| `src/pages/` | Halaman: Papan Pemuka, Kelas, Butiran Kelas, Butiran Murid, Analitik, Laporan, Tetapan, Admin |
+| `src/components/` | Komponen UI (kaca), import murid, kamera, eksport, susun atur |
+| `src/lib/store.js` | Simpanan data dalam peranti (IndexedDB) + sandaran |
+| `src/lib/kpm.js` | Skim gred KPM & Tahap Penguasaan |
+| `src/lib/analysis.js` | Peratus, trend tahun ke tahun, keputusan & cadangan |
+| `src/lib/parse/` | Pengesanan nama, markah, gred & TP daripada fail/gambar |
+| `src/lib/export/` | Eksport Excel, PDF, Word & cetak |
 
-Tiada data murid dihantar ke mana-mana pelayan.
-
-## Hosting: GitHub Pages
-
-- Binaan siap terbit berada dalam folder `docs/` di akar repositori. Bina semula selepas perubahan kod:
-  `npm run build:pages` (dalam folder ini), kemudian commit folder `docs/`. Fail `docs/tetapan.json` dikekalkan.
-- Tetapan sekali sahaja: GitHub → **Settings → Pages → Build and deployment → Source: Deploy from a branch**,
-  pilih cabang yang mengandungi `docs/` dan folder **/docs**, klik **Save**.
-- Link: `https://geniusdigitaldeveloper-stack.github.io/website-developer/` (Panel Admin: tambah `#/admin`).
-- Aplikasi menggunakan penghala hash (`#/…`) dan laluan relatif, jadi berfungsi dalam subfolder tanpa tetapan khas.
-
-## Skim gred KPM & pemantau
+## Skim gred KPM
 
 - Lalai: UASA & Matriks Pembelajaran A 82–100, B 66–81, C 50–65, D 35–49, E 20–34, F 0–19;
-  SPM mengikut amalan sekolah (julat rasmi SPM tidak diterbitkan KPM). Admin boleh mengedit skim dalam
-  Panel Admin, kemudian muat naik `tetapan.json` ke GitHub supaya semua guru menerimanya.
-- **Pemantau KPM** (`.github/workflows/kpm-watch.yml`) menyemak sumber KPM setiap Isnin dan menulis
-  `public/kpm-watch.json`; Panel Admin memaparkan perubahan yang dikesan untuk disemak & diterbitkan admin.
-  Aliran kerja berjadual GitHub hanya berjalan dari cabang lalai (`main`), jadi ia aktif selepas digabungkan.
-  Sumber: moe.gov.my (Panduan Pengurusan & Pentadbiran UASA), pendidikan360.my (gred UASA, matriks pembelajaran).
+  SPM mengikut amalan sekolah (julat rasmi SPM tidak diterbitkan KPM). Admin boleh mengedit skim
+  dalam Panel Admin; semua gred dikira semula serta-merta, markah asal tidak berubah.
 
 ## Had diketahui
 

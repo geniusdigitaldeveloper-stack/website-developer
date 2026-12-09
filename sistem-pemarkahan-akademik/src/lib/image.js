@@ -1,4 +1,4 @@
-// Kecilkan gambar (logo) sebelum disimpan (tetapan.json / peranti)
+// Kecilkan gambar (logo) sebelum disimpan dalam peranti
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {

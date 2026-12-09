@@ -1,7 +1,5 @@
-// Lapisan data DALAM PERANTI — tiada pelayan, tiada log masuk, tiada Firebase.
-// Data murid/kelas disimpan dalam IndexedDB pelayar (sandaran: localStorage).
-// Tetapan umum (nama, logo, skim gred) dibaca dari fail tetapan.json di GitHub;
-// admin boleh menyunting dalam aplikasi dan memuat naik fail itu ke GitHub.
+// Lapisan data DALAM PERANTI — tiada pelayan, tiada log masuk.
+// Data murid/kelas & tetapan admin disimpan dalam IndexedDB pelayar (sandaran: localStorage).
 import { nameKey, slug, uid as makeId, isBlank } from './text.js';
 import { subjectKeyFor, subjectDisplayName } from './subjects.js';
 import { DEFAULT_GRADING } from './kpm.js';
@@ -17,13 +15,12 @@ const emptyState = () => ({
   teacher: { id: LOCAL_UID, name: '', schoolName: '', schoolLogo: '', phone: '' },
   classes: {},
   students: {},
-  settings: { app: null, grading: null, watch: null }
+  settings: { app: null, grading: null }
 });
 
 let state = emptyState();
 let loaded = false;
 let loadPromise = null;
-let remote = { app: null, grading: null, loaded: false };
 const subs = new Set();
 const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('spa-local') : null;
 
@@ -111,27 +108,12 @@ function ensureLoaded() {
       } catch {
         /* tidak disokong */
       }
-      loadRemote();
     })();
     channel?.addEventListener('message', (e) => {
       if (e.data === 'changed') reloadFromDisk();
     });
   }
   return loadPromise;
-}
-
-/** Baca tetapan.json (diterbitkan di GitHub Pages bersama aplikasi). */
-async function loadRemote() {
-  try {
-    const res = await fetch(`./tetapan.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) {
-      const j = await res.json();
-      remote = { app: j?.app && typeof j.app === 'object' ? j.app : null, grading: j?.grading && j.grading.schemes ? j.grading : null, loaded: true };
-    } else remote = { ...remote, loaded: true };
-  } catch {
-    remote = { ...remote, loaded: true };
-  }
-  emit();
 }
 
 function subscribe(fn) {
@@ -177,21 +159,12 @@ export function watchClasses(_uid, cb) {
 export function watchStudents(_uid, cb) {
   return subscribe(() => loaded && cb(Object.values(state.students).sort(byName), { pending: false, fromCache: false }));
 }
-/** Tetapan: salinan tempatan (suntingan admin pada peranti ini) mengatasi tetapan.json dari GitHub. */
+/** Tetapan admin (app = nama/logo, grading = skim gred). null = guna lalai. */
 export function watchSetting(id, cb) {
   return subscribe(() => {
     if (!loaded) return;
-    if (id === 'app') {
-      const local = state.settings.app;
-      cb(remote.app || local ? { ...(remote.app || {}), ...(local || {}) } : null);
-    } else if (id === 'grading') cb(state.settings.grading || remote.grading || null);
-    else if (id === 'watch') cb(state.settings.watch || null);
-    else cb(null);
+    cb(id === 'app' || id === 'grading' ? state.settings[id] || null : null);
   });
-}
-
-export function settingsSource() {
-  return { localApp: !!state.settings.app, localGrading: !!state.settings.grading, remoteLoaded: remote.loaded, remoteApp: !!remote.app, remoteGrading: !!remote.grading };
 }
 
 // ------------------------------------------------------------------ guru
@@ -452,33 +425,11 @@ export function saveGrading(grading) {
   });
 }
 
-export function saveWatchAck(hash) {
-  return commit((s) => {
-    s.settings.watch = { ackHash: String(hash || '').slice(0, 80), ackAt: now() };
-  });
-}
-
-/** Buang suntingan admin pada peranti ini dan kembali guna tetapan.json dari GitHub. */
+/** Kembalikan nama/logo dan/atau skim gred kepada lalai. */
 export function resetLocalSettings(which = ['app', 'grading']) {
   return commit((s) => {
     for (const k of which) s.settings[k] = null;
   });
-}
-
-/** Kandungan tetapan.json untuk dimuat naik ke GitHub (berkuat kuasa untuk semua pengguna). */
-export function buildSettingsFile() {
-  const app = { ...(remote.app || {}), ...(state.settings.app || {}) };
-  const grading = state.settings.grading || remote.grading || null;
-  const strip = (o) => {
-    if (!o) return o;
-    const { updatedAt, updatedBy, ...rest } = o;
-    return rest;
-  };
-  return {
-    app: { appName: app.appName || '', tagline: app.tagline || '', logo: app.logo || '' },
-    grading: strip(grading),
-    disimpanPada: new Date().toISOString()
-  };
 }
 
 // ---------------------------------------------------------------- sandaran

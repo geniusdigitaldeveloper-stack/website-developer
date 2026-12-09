@@ -9,10 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest",
-    "kpm:watch": "node scripts/kpm-watch.mjs",
-    "build:pages": "node scripts/build-pages.mjs",
-    "build:single": "node scripts/build-single.mjs"
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@fontsource/instrument-serif": "^5.3.1",

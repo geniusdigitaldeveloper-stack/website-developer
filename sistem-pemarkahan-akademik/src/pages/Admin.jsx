@@ -4,7 +4,6 @@ import {
   ShieldCheck,
   Settings2,
   Scale,
-  Radar,
   Users,
   Sparkles,
   ImagePlus,
@@ -35,10 +34,8 @@ import { ConfirmDialog } from '../components/ui/Modal.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useData, DEFAULT_APP } from '../context/DataContext.jsx';
-import { saveAppSettings, saveGrading, saveWatchAck, buildSettingsFile, resetLocalSettings, settingsSource } from '../lib/store.js';
+import { saveAppSettings, saveGrading } from '../lib/store.js';
 import { DEFAULT_GRADING, STAGES, LEVELS, validateScheme, gradeFor, isNum } from '../lib/kpm.js';
-import { compareReport, mergeDetectedBands } from '../lib/kpmCompare.js';
-import { useKpmWatch, fetchLastRun, WORKFLOW_URL } from '../lib/kpmWatch.js';
 import { resizeImageFile } from '../lib/image.js';
 import { navigate, useRoute } from '../lib/router.js';
 import { norm } from '../lib/text.js';
@@ -46,14 +43,9 @@ import { stagger, item } from '../components/ui/motion.js';
 
 const TABS = [
   { value: 'umum', label: 'Umum', icon: Settings2 },
-  { value: 'skim', label: 'Skim Gred KPM', icon: Scale },
-  { value: 'pemantau', label: 'Pemantau KPM', icon: Radar }
+  { value: 'skim', label: 'Skim Gred KPM', icon: Scale }
 ];
 
-const GH_REPO = 'geniusdigitaldeveloper-stack/website-developer';
-const GH_BRANCH = 'claude/eloquent-cori-fd5b4o';
-const GH_UPLOAD = `https://github.com/${GH_REPO}/upload/${GH_BRANCH}/docs`;
-const GH_FILE = `https://github.com/${GH_REPO}/edit/${GH_BRANCH}/docs/tetapan.json`;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -121,12 +113,10 @@ export default function Admin() {
   const { grading } = useData();
   const { uid } = useAuth();
   const toast = useToast();
-  const watchState = useKpmWatch(true);
 
-  // Draf skim dikongsi antara tab "Skim" & "Pemantau" (julat dikesan dimuatkan ke sini)
+  // Draf skim yang sedang disunting
   const [draft, setDraft] = useState(() => editable(grading));
   const [dirty, setDirty] = useState(false);
-  const [pendingAck, setPendingAck] = useState(null);
   useEffect(() => {
     if (!dirty) setDraft(editable(grading));
   }, [grading, dirty]);
@@ -139,32 +129,15 @@ export default function Admin() {
     setDirty(true);
   };
 
-  const applyDetected = (report) => {
-    update((d) => {
-      for (const [id, bands] of Object.entries(report.detected || {})) {
-        if (d.schemes[id] && Array.isArray(bands) && bands.length > 1) d.schemes[id].bands = mergeDetectedBands(d.schemes[id], bands);
-      }
-      const now = new Date();
-      d.version = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, '0')}`;
-      d.note = `Dikemas kini mengikut pemantau KPM (${now.toISOString().slice(0, 10)}). ${d.note || ''}`.slice(0, 1000);
-    });
-    setPendingAck(report.hash);
-    setTab('skim');
-    toast.info('Julat yang dikesan telah dimuatkan ke editor. Semak, kemudian tekan "Simpan & terbitkan".', { title: 'Semak sebelum terbit', duration: 8000 });
-  };
-
   const publish = async () => {
     const data = sanitize(draft);
     const status = await saveGrading(data, uid);
-    if (pendingAck) await saveWatchAck(pendingAck, uid);
     setDirty(false);
-    setPendingAck(null);
-    toast.saved(status, 'Skim KPM disimpan. Muat turun tetapan.json & muat naik ke GitHub untuk semua pengguna.');
+    toast.saved(status, 'Skim KPM disimpan — semua gred dikira semula');
   };
 
   const discard = () => {
     setDirty(false);
-    setPendingAck(null);
     setDraft(editable(grading));
   };
 
@@ -175,20 +148,18 @@ export default function Admin() {
           <h2 className="flex items-center gap-2 text-xl font-bold text-ink sm:text-2xl">
             <ShieldCheck size={24} className="text-wine-700" /> Panel Admin
           </h2>
-          <p className="text-sm text-ink-mute">Logo & nama sistem, skim pemarkahan KPM dan pemantau KPM. Diterbitkan melalui GitHub.</p>
+          <p className="text-sm text-ink-mute">Logo & nama sistem serta skim pemarkahan KPM.</p>
         </div>
         <AdminStats />
       </div>
-      <GitHubPublish />
       <motion.div variants={item} className="max-w-full">
         <Segmented value={tab} onChange={setTab} options={TABS} />
       </motion.div>
       {tab === 'umum' && <GeneralTab />}
-      {tab === 'skim' && <SchemeTab draft={draft} update={update} dirty={dirty} pendingAck={pendingAck} onPublish={publish} onDiscard={discard} onDefaults={() => {
+      {tab === 'skim' && <SchemeTab draft={draft} update={update} dirty={dirty} onPublish={publish} onDiscard={discard} onDefaults={() => {
         setDraft(editable(DEFAULT_GRADING));
         setDirty(true);
       }} />}
-      {tab === 'pemantau' && <WatchTab watchState={watchState} onApply={applyDetected} />}
     </motion.div>
   );
 }
@@ -209,59 +180,6 @@ function AdminStats() {
         </span>
       ))}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------- GitHub
-function GitHubPublish() {
-  const toast = useToast();
-  useData(); // kemas kini paparan apabila tetapan berubah
-  const src = settingsSource();
-  const hasLocal = src.localApp || src.localGrading;
-  const download = () => {
-    const blob = new Blob([JSON.stringify(buildSettingsFile(), null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'tetapan.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-    toast.success('tetapan.json dimuat turun. Muat naik ke folder docs di GitHub.');
-  };
-  const reset = async () => {
-    await resetLocalSettings();
-    toast.success('Kembali guna tetapan dari GitHub');
-  };
-  return (
-    <motion.div variants={item}>
-      <GlassCard className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-2 font-bold text-ink">
-              <ExternalLink size={17} className="text-wine-700" /> Terbit untuk semua pengguna (GitHub)
-            </p>
-            <p className="mt-1 text-sm text-ink-soft">
-              Simpan di sini dahulu (berkuat kuasa pada peranti ini). Kemudian <b>muat turun tetapan.json</b> dan muat naik ke folder <code>docs</code> dalam repo GitHub. Semua guru dapat tetapan baharu dalam 1–2 minit.
-            </p>
-            <p className="mt-1 text-xs text-ink-mute">{hasLocal ? 'Ada suntingan tempatan yang belum tentu diterbitkan ke GitHub.' : src.remoteApp || src.remoteGrading ? 'Sedang guna tetapan dari GitHub.' : 'Sedang guna tetapan lalai.'}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn btn-wine" onClick={download}>
-              <Save size={16} /> Muat turun tetapan.json
-            </button>
-            <a className="btn btn-outline" href={GH_UPLOAD} target="_blank" rel="noreferrer">
-              <ExternalLink size={16} /> Muat naik di GitHub
-            </a>
-            {hasLocal && (
-              <button type="button" className="btn btn-outline" onClick={reset}>
-                <RotateCcw size={16} /> Guna tetapan GitHub
-              </button>
-            )}
-          </div>
-        </div>
-      </GlassCard>
-    </motion.div>
   );
 }
 
@@ -364,10 +282,7 @@ function GeneralTab() {
           </div>
           <div className="mt-4 space-y-2 text-xs text-white/80">
             <p className="flex items-start gap-2">
-              <Info size={14} className="mt-0.5 shrink-0" /> Disimpan pada peranti ini dahulu. Untuk semua pengguna, muat turun tetapan.json dan muat naik ke GitHub.
-            </p>
-            <p className="flex items-start gap-2">
-              <ShieldCheck size={14} className="mt-0.5 shrink-0" /> Hanya pemilik repo GitHub boleh menukar tetapan untuk semua pengguna.
+              <Info size={14} className="mt-0.5 shrink-0" /> Perubahan logo & nama berkuat kuasa serta-merta pada sistem ini.
             </p>
           </div>
         </div>
@@ -378,7 +293,7 @@ function GeneralTab() {
 }
 
 // ------------------------------------------------------------------ skim
-function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onDefaults }) {
+function SchemeTab({ draft, update, dirty, onPublish, onDiscard, onDefaults }) {
   const { grading, gradingSource } = useData();
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -408,7 +323,7 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
       await onPublish();
       setConfirm(false);
     } catch (err) {
-      toast.error(`Gagal menerbitkan: ${err?.code === 'permission-denied' ? 'tiada kebenaran admin' : err?.message || err}`);
+      toast.error(`Gagal menyimpan: ${err?.message || err}`);
     } finally {
       setBusy(false);
     }
@@ -436,11 +351,6 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
             </div>
           }
         />
-        {pendingAck && (
-          <p className="mb-3 flex items-start gap-2 rounded-2xl bg-amber-50/90 p-3 text-sm text-amber-900">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0" /> Julat daripada pemantau KPM telah dimuatkan. Sila semak setiap julat dengan dokumen rasmi sebelum menerbitkan.
-          </p>
-        )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TextField label="Versi skim" value={draft.version} onChange={(e) => update((d) => (d.version = e.target.value.slice(0, 30)))} error={errors._meta?.[0]} placeholder="cth. 2027.01" />
           <TextField label="Tarikh berkuat kuasa" type="date" value={draft.effectiveDate} onChange={(e) => update((d) => (d.effectiveDate = e.target.value))} />
@@ -508,7 +418,7 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
         busy={busy}
         title="Terbitkan skim pemarkahan?"
         confirmText="Terbitkan sekarang"
-        message="Semua gred murid dikira semula mengikut skim ini. Markah asal murid tidak diubah. Muat naik tetapan.json ke GitHub supaya semua guru turut dikemas kini."
+        message="Semua gred murid dikira semula mengikut skim ini. Markah asal murid tidak diubah."
       >
         <p className="mt-2 text-xs text-ink-mute">Versi {draft.version} · berkuat kuasa {draft.effectiveDate || '–'}</p>
       </ConfirmDialog>
@@ -596,179 +506,5 @@ function BandsEditor({ scheme, errors, update }) {
         </ul>
       )}
     </GlassCard>
-  );
-}
-
-// -------------------------------------------------------------- pemantau
-const STATUS_UI = {
-  match: { icon: CheckCircle2, tone: 'bg-emerald-50/90 text-emerald-900', title: 'Skim aktif sepadan dengan sumber KPM terkini' },
-  diff: { icon: AlertTriangle, tone: 'bg-red-50/90 text-red-900', title: 'Julat gred dalam sumber KPM berbeza daripada skim aktif' },
-  review: { icon: FileWarning, tone: 'bg-amber-50/90 text-amber-900', title: 'Dokumen rasmi berubah — perlu semakan admin' },
-  error: { icon: AlertTriangle, tone: 'bg-white/70 text-ink-soft', title: 'Sumber KPM gagal dibaca dalam semakan terakhir' }
-};
-
-function WatchTab({ watchState, onApply }) {
-  const { grading, watch } = useData();
-  const { uid } = useAuth();
-  const toast = useToast();
-  const { report, loading, error, reload } = watchState;
-  const [lastRun, setLastRun] = useState(undefined);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    fetchLastRun().then((r) => live && setLastRun(r));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const cmp = useMemo(() => (report ? compareReport(report, grading) : null), [report, grading]);
-  const acked = !!report && watch?.ackHash === report.hash;
-  const kind = !report ? null : cmp?.changes.length ? 'diff' : report.status === 'review' ? 'review' : report.status === 'error' ? 'error' : 'match';
-  const ui = kind ? STATUS_UI[kind] : null;
-
-  const ack = async () => {
-    setBusy(true);
-    try {
-      toast.saved(await saveWatchAck(report.hash, uid), 'Ditanda sudah disemak');
-    } catch (err) {
-      toast.error(err?.message || 'Gagal menyimpan.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <div className="space-y-4">
-        <GlassCard className="p-4 sm:p-5">
-          <SectionTitle
-            title={<span className="inline-flex items-center gap-2"><Radar size={17} className="text-wine-700" />Pemantau perubahan KPM</span>}
-            subtitle={report ? `Laporan ${report._from === 'github' ? 'terkini dari GitHub' : 'dalam aplikasi'} · disemak ${fmtDateTime(report.checkedAt)}` : 'Memuatkan laporan…'}
-            right={
-              <button type="button" className="btn btn-sm btn-outline" onClick={reload} disabled={loading}>
-                {loading ? <Spinner size={14} /> : <RefreshCw size={14} />} Muat semula
-              </button>
-            }
-          />
-          {error && !report && <p className="rounded-2xl bg-red-50/90 p-3 text-sm text-red-800">{error}</p>}
-          {!report && loading && (
-            <div className="grid place-items-center py-10">
-              <Spinner size={28} />
-            </div>
-          )}
-          {report && ui && (
-            <>
-              <div className={`flex items-start gap-3 rounded-2xl p-4 ${ui.tone}`}>
-                <ui.icon size={22} className="mt-0.5 shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-bold">{ui.title}</p>
-                  <p className="mt-0.5 text-sm opacity-90">{report.summary}</p>
-                  {acked && kind !== 'match' && <p className="mt-1 text-xs font-semibold">✓ Telah ditanda sudah disemak oleh admin.</p>}
-                </div>
-              </div>
-              {cmp?.changes.length > 0 && (
-                <div className="scroll-thin mt-4 overflow-x-auto">
-                  <table className="tbl">
-                    <thead>
-                      <tr>
-                        <th>Skim</th>
-                        <th>Gred</th>
-                        <th>Skim aktif</th>
-                        <th>Dikesan dalam sumber</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {cmp.changes.map((c) => (
-                        <tr key={`${c.scheme}-${c.grade}`}>
-                          <td>{c.name}</td>
-                          <td className="font-extrabold">{c.grade}</td>
-                          <td className="tabular-nums">{c.from || '— (tiada)'}</td>
-                          <td className="tabular-nums font-bold text-wine-800">{c.to || '— (dibuang)'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {report.notes?.length > 0 && (
-                <ul className="mt-3 space-y-1 text-sm text-ink-soft">
-                  {report.notes.map((n) => (
-                    <li key={n} className="flex items-start gap-2">
-                      <Info size={14} className="mt-0.5 shrink-0 text-wine-700" /> {n}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-4 flex flex-wrap gap-2">
-                {cmp?.changes.length > 0 && (
-                  <button type="button" className="btn btn-wine" onClick={() => onApply(report)}>
-                    <ListChecks size={16} /> Semak & guna julat dikesan
-                  </button>
-                )}
-                {kind !== 'match' && kind !== 'error' && !acked && (
-                  <button type="button" className="btn btn-outline" onClick={ack} disabled={busy}>
-                    {busy ? <Spinner size={16} /> : <CheckCircle2 size={16} />} Tandakan sudah disemak
-                  </button>
-                )}
-              </div>
-            </>
-          )}
-        </GlassCard>
-
-        {report && (
-          <GlassCard className="p-4 sm:p-5">
-            <SectionTitle title="Sumber yang dipantau" subtitle={`${report.sources.filter((s) => s.ok).length}/${report.sources.length} berjaya dibaca dalam semakan terakhir`} />
-            <ul className="divide-y divide-wine-900/5">
-              {report.sources.map((s) => (
-                <li key={s.id} className="flex flex-wrap items-start justify-between gap-2 py-3">
-                  <div className="min-w-0 flex-1">
-                    <a href={s.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-start gap-1.5 text-sm font-semibold text-ink hover:text-wine-800">
-                      {s.name} <ExternalLink size={13} className="mt-0.5 shrink-0" />
-                    </a>
-                    <p className="text-xs text-ink-mute">
-                      {s.official ? 'Sumber rasmi KPM' : 'Sumber sekunder'} · {s.ok ? `jadual dikesan: ${s.found.join(', ').toUpperCase() || 'tiada'}` : `gagal: ${s.error}`}
-                      {s.stale ? ' · guna cap jari semakan lepas' : ''}
-                    </p>
-                  </div>
-                  <span className={`chip ${s.ok ? (Object.values(s.matches || {}).some((m) => m === false) ? 'chip-down' : 'chip-up') : 'chip-flat'}`}>
-                    {s.ok ? (Object.values(s.matches || {}).some((m) => m === false) ? 'Berbeza' : 'Sepadan') : 'Gagal'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </GlassCard>
-        )}
-      </div>
-
-      <motion.div variants={item} className="space-y-4">
-        <div className="glass-wine rounded-3xl p-5 text-white">
-          <p className="text-base font-bold">Bagaimana ia berfungsi</p>
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-white/85">
-            <li>Setiap Isnin, GitHub Action menyemak dokumen rasmi KPM (Panduan UASA) dan sumber sekunder untuk jadual julat gred.</li>
-            <li>Jika julat berubah, isu GitHub dibuka dan amaran <b>“KPM berubah?”</b> muncul di bar atas akaun admin.</li>
-            <li>Admin menekan <b>Semak & guna julat dikesan</b>, menyemak di editor, kemudian <b>Simpan & terbitkan</b>.</li>
-            <li>Muat turun tetapan.json dan muat naik ke GitHub — semua guru dikemas kini, markah asal tidak berubah.</li>
-          </ol>
-          <p className="mt-3 text-xs text-white/70">SPM: Lembaga Peperiksaan tidak menerbitkan julat gred tetap (sempadan ditetapkan setiap tahun), jadi skala SPM dalam sistem ialah skala lazim sekolah dan boleh disunting manual.</p>
-          <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer" className="btn btn-light btn-sm mt-4">
-            <ExternalLink size={14} /> Jalankan semakan sekarang
-          </a>
-        </div>
-        <GlassCard className="p-4">
-          <p className="text-sm font-semibold text-ink">Semakan automatik terakhir</p>
-          <p className="mt-1 text-sm text-ink-soft">
-            {lastRun === undefined ? 'Memuatkan…' : lastRun ? `${fmtDateTime(lastRun.at)} · ${lastRun.conclusion === 'success' ? 'berjaya' : lastRun.conclusion || lastRun.status}` : 'Belum dijalankan (aliran kerja aktif selepas digabungkan ke cabang utama repositori).'}
-          </p>
-          {lastRun?.url && (
-            <a href={lastRun.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-wine-800">
-              Lihat log <ExternalLink size={12} />
-            </a>
-          )}
-          {watch?.ackHash && <p className="mt-3 text-xs text-ink-mute">Semakan admin terakhir: {fmtDateTime(watch.ackAt)}</p>}
-        </GlassCard>
-      </motion.div>
-    </div>
   );
 }
