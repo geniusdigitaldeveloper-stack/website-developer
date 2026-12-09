@@ -31,6 +31,13 @@ html {
 @media (min-width: 3800px) {
   html { font-size: 30px; }
 }
+/* Ikon lucide bersaiz px tetap: besarkan seiring fon akar supaya tidak kelihatan kecil di TV */
+@media (min-width: 2560px) {
+  svg.lucide { zoom: 1.3125; }
+}
+@media (min-width: 3800px) {
+  svg.lucide { zoom: 1.875; }
+}
 
 body {
   margin: 0;
@@ -141,81 +148,85 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* butang pil */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border-radius: 9999px;
-  font-weight: 600;
-  font-size: 0.875rem;
-  line-height: 1;
-  min-height: 2.75rem;
-  padding: 0 1.15rem;
-  transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.2s;
-  user-select: none;
-  -webkit-user-select: none;
-  white-space: nowrap;
-}
-.btn:active { transform: scale(0.97); }
-.btn:disabled { opacity: 0.55; pointer-events: none; }
-.btn-dark { background: #17100f; color: #fff; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.7); }
-.btn-dark:hover { background: #2a1d1e; }
-.btn-light { background: rgba(255, 255, 255, 0.82); color: #2a1a1d; box-shadow: 0 8px 20px -12px rgba(60, 20, 30, 0.5), inset 0 1px 0 #fff; border: 1px solid rgba(255, 255, 255, 0.8); }
-.btn-light:hover { background: #fff; }
-.btn-wine { background: linear-gradient(135deg, #a32a58, #6e1638); color: #fff; box-shadow: 0 12px 26px -14px rgba(104, 25, 59, 0.9); }
-.btn-wine:hover { filter: brightness(1.07); }
-.btn-ghost { background: transparent; color: inherit; border: 1px solid rgba(255, 255, 255, 0.55); }
-.btn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
-.btn-outline { background: rgba(255, 255, 255, 0.35); color: #2a1a1d; border: 1px solid rgba(125, 31, 70, 0.25); }
-.btn-outline:hover { background: rgba(255, 255, 255, 0.6); }
-.btn-danger { background: #b4233c; color: #fff; }
-.btn-sm { min-height: 2.25rem; padding: 0 0.85rem; font-size: 0.8rem; }
-.btn-icon { min-height: 2.5rem; width: 2.5rem; padding: 0; }
+/* Komponen dalam @layer components: utiliti Tailwind (pl-10, pr-12, w-14, text-red-700, min-h-…)
+   boleh mengatasi gaya asas — cth. ikon carian / butang mata tidak bertindih dengan teks. */
+@layer components {
+  /* butang pil */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1;
+    min-height: 2.75rem;
+    padding: 0 1.15rem;
+    transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease, opacity 0.2s;
+    user-select: none;
+    -webkit-user-select: none;
+    white-space: nowrap;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn:disabled { opacity: 0.55; pointer-events: none; }
+  .btn-dark { background: #17100f; color: #fff; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.7); }
+  .btn-dark:hover { background: #2a1d1e; }
+  .btn-light { background: rgba(255, 255, 255, 0.82); color: #2a1a1d; box-shadow: 0 8px 20px -12px rgba(60, 20, 30, 0.5), inset 0 1px 0 #fff; border: 1px solid rgba(255, 255, 255, 0.8); }
+  .btn-light:hover { background: #fff; }
+  .btn-wine { background: linear-gradient(135deg, #a32a58, #6e1638); color: #fff; box-shadow: 0 12px 26px -14px rgba(104, 25, 59, 0.9); }
+  .btn-wine:hover { filter: brightness(1.07); }
+  .btn-ghost { background: transparent; color: inherit; border: 1px solid rgba(255, 255, 255, 0.55); }
+  .btn-ghost:hover { background: rgba(255, 255, 255, 0.14); }
+  .btn-outline { background: rgba(255, 255, 255, 0.35); color: #2a1a1d; border: 1px solid rgba(125, 31, 70, 0.25); }
+  .btn-outline:hover { background: rgba(255, 255, 255, 0.6); }
+  .btn-danger { background: #b4233c; color: #fff; }
+  .btn-sm { min-height: 2.25rem; padding: 0 0.85rem; font-size: 0.8rem; }
+  .btn-icon { min-height: 2.5rem; width: 2.5rem; padding: 0; }
 
-/* medan borang */
-.field {
-  width: 100%;
-  min-height: 2.9rem;
-  border-radius: 0.95rem;
-  padding: 0.65rem 0.95rem;
-  font-size: 1rem; /* ≥16px: elak zum automatik iOS */
-  color: #241619;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(125, 31, 70, 0.16);
-  box-shadow: inset 0 1px 2px rgba(60, 20, 30, 0.06);
-  outline: none;
-  transition: border 0.2s, box-shadow 0.2s, background 0.2s;
-}
-.field:focus { border-color: rgba(150, 44, 86, 0.6); box-shadow: 0 0 0 4px rgba(176, 61, 107, 0.16); background: #fff; }
-.field::placeholder { color: #9a868b; }
-select.field { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, #7d1f46 50%), linear-gradient(135deg, #7d1f46 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 2.2rem; }
-.field-dark { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
-.field-dark::placeholder { color: rgba(255, 255, 255, 0.6); }
-.label { display: block; font-size: 0.78rem; font-weight: 600; color: #5a474c; margin-bottom: 0.35rem; letter-spacing: 0.01em; }
+  /* medan borang */
+  .field {
+    width: 100%;
+    min-height: 2.9rem;
+    border-radius: 0.95rem;
+    padding: 0.65rem 0.95rem;
+    font-size: 1rem; /* ≥16px: elak zum automatik iOS */
+    color: #241619;
+    background: rgba(255, 255, 255, 0.72);
+    border: 1px solid rgba(125, 31, 70, 0.16);
+    box-shadow: inset 0 1px 2px rgba(60, 20, 30, 0.06);
+    outline: none;
+    transition: border 0.2s, box-shadow 0.2s, background 0.2s;
+  }
+  .field:focus { border-color: rgba(150, 44, 86, 0.6); box-shadow: 0 0 0 4px rgba(176, 61, 107, 0.16); background: #fff; }
+  .field::placeholder { color: #9a868b; }
+  select.field { appearance: none; -webkit-appearance: none; background-image: linear-gradient(45deg, transparent 50%, #7d1f46 50%), linear-gradient(135deg, #7d1f46 50%, transparent 50%); background-position: calc(100% - 18px) 55%, calc(100% - 13px) 55%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 2.2rem; }
+  .field-dark { background: rgba(255, 255, 255, 0.12); color: #fff; border-color: rgba(255, 255, 255, 0.25); }
+  .field-dark::placeholder { color: rgba(255, 255, 255, 0.6); }
+  .label { display: block; font-size: 0.78rem; font-weight: 600; color: #5a474c; margin-bottom: 0.35rem; letter-spacing: 0.01em; }
 
-.cell-input {
-  width: 100%;
-  min-width: 3.2rem;
-  border-radius: 0.6rem;
-  padding: 0.4rem 0.45rem;
-  font-size: 0.95rem;
-  text-align: center;
-  background: rgba(255, 255, 255, 0.75);
-  border: 1px solid rgba(125, 31, 70, 0.14);
-  outline: none;
-}
-.cell-input:focus { border-color: #b13f69; box-shadow: 0 0 0 3px rgba(176, 61, 107, 0.15); background: #fff; }
-.cell-input.bad { border-color: #dc2626; background: #fff1f2; }
+  .cell-input {
+    width: 100%;
+    min-width: 3.2rem;
+    border-radius: 0.6rem;
+    padding: 0.4rem 0.45rem;
+    font-size: 0.95rem;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.75);
+    border: 1px solid rgba(125, 31, 70, 0.14);
+    outline: none;
+  }
+  .cell-input:focus { border-color: #b13f69; box-shadow: 0 0 0 3px rgba(176, 61, 107, 0.15); background: #fff; }
+  .cell-input.bad { border-color: #dc2626; background: #fff1f2; }
 
-/* cip */
-.chip { display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 9999px; padding: 0.18rem 0.55rem; font-size: 0.72rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
-.chip-up { background: rgba(22, 163, 74, 0.14); color: #15803d; }
-.chip-down { background: rgba(220, 38, 38, 0.13); color: #b91c1c; }
-.chip-flat { background: rgba(120, 113, 108, 0.15); color: #57534e; }
-.chip-wine { background: rgba(125, 31, 70, 0.12); color: #7d1f46; }
-.chip-white { background: rgba(255, 255, 255, 0.22); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); }
+  /* cip */
+  .chip { display: inline-flex; align-items: center; gap: 0.3rem; border-radius: 9999px; padding: 0.18rem 0.55rem; font-size: 0.72rem; font-weight: 700; line-height: 1.2; white-space: nowrap; }
+  .chip-up { background: rgba(22, 163, 74, 0.14); color: #15803d; }
+  .chip-down { background: rgba(220, 38, 38, 0.13); color: #b91c1c; }
+  .chip-flat { background: rgba(120, 113, 108, 0.15); color: #57534e; }
+  .chip-wine { background: rgba(125, 31, 70, 0.12); color: #7d1f46; }
+  .chip-white { background: rgba(255, 255, 255, 0.22); color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); }
+}
 
 /* tatal halus */
 .scroll-thin { scrollbar-width: thin; scrollbar-color: rgba(125, 31, 70, 0.35) transparent; }

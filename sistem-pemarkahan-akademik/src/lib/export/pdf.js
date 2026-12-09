@@ -11,6 +11,13 @@ const MUTE = [123, 106, 111];
 export function pdfText(v) {
   return String(v ?? '')
     .replace(/−/g, '-')
+    .replace(/[→⇒⟶]/g, '->')
+    .replace(/[←⇐]/g, '<-')
+    .replace(/≥/g, '>=')
+    .replace(/≤/g, '<=')
+    .replace(/≈/g, '~')
+    .replace(/[✓✔]/g, 'v')
+    .replace(/[\u2000-\u200B\u202F\u205F\u3000]/g, ' ')
     .replace(/▲/g, '+')
     .replace(/▼/g, '-')
     .replace(/[‐-―]/g, (c) => (c === '—' ? '—' : '-'))
@@ -45,7 +52,7 @@ function header(doc, h, logo, subtitle) {
     const hh = 14;
     const ww = (logo.w / logo.h) * hh;
     try {
-      doc.addImage(logo.url, 'PNG', 14, 10, Math.min(ww, 30), hh);
+      doc.addImage(logo.url, 'PNG', 14, 10, Math.min(ww, 30), hh, 'logo', 'FAST');
       x = 14 + Math.min(ww, 30) + 4;
     } catch {
       /* abaikan logo rosak */
@@ -106,7 +113,7 @@ export async function exportPdf({ items, grading, teacher, app, cls, filter, kin
   let doc;
 
   if (kind === 'class') {
-    doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
     const t = classTables(items);
     let y = header(doc, h, logo, `${h.appName} · ${cls ? `Kelas ${cls.name}` : 'Senarai murid'} · ${h.filterText}${h.teacherName ? ` · Guru: ${h.teacherName}` : ''}`);
     y = sectionTitle(doc, 'BAHAGIAN 1: PEPERIKSAAN (markah & gred)', y + 2);
@@ -131,7 +138,7 @@ export async function exportPdf({ items, grading, teacher, app, cls, filter, kin
     });
     autoTable(doc, { ...tableStyles(7.5), startY: y + 1, head: [['Bil', 'Nama Murid', 'Sebelum', 'Terkini', 'Beza', 'Keputusan Akhir', 'Subjek Fokus Tahun Depan']], body: clean(body), columnStyles: { 1: { cellWidth: 55 }, 6: { cellWidth: 70 } } });
   } else {
-    doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     items.forEach((it, idx) => {
       if (idx > 0) doc.addPage();
       const W = doc.internal.pageSize.getWidth();
@@ -190,7 +197,8 @@ export async function exportPdf({ items, grading, teacher, app, cls, filter, kin
         const png = trendChartPNG({ labels: cs.labels, series: cs.series, yMax: 100 });
         const imgW = W - 28;
         const imgH = imgW * (460 / 1100);
-        doc.addImage(png, 'PNG', 14, y + 1, imgW, imgH);
+        // Mampat (Flate) — tanpa ini setiap graf ≈6 MB dalam PDF
+        doc.addImage(png, 'PNG', 14, y + 1, imgW, imgH, undefined, 'FAST');
         y += imgH + 6;
         const c = comparisonTable(it);
         if (y > 230) {

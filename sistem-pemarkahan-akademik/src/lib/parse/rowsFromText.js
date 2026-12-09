@@ -112,13 +112,128 @@ export function smartSplitLine(line) {
   return cells;
 }
 
+// ------------------------------------------------ format sebaris "Nama  BM 67  MT 72"
+const VALUE_KINDS = ['num', 'tp', 'absent'];
+
+function lineTokens(line) {
+  return line
+    .trim()
+    .replace(/\b(TP|T)\s+([1-6])\b/gi, '$1$2')
+    .split(/[\s,;|]+/)
+    .filter(Boolean)
+    .flatMap((t) => {
+      // "BM:67", "BM=67", "BM-67" → "BM", "67"
+      const m = t.match(/^([A-Za-z][A-Za-z.&]{0,11})[:=-]([\d.]+%?|TP[1-6])$/i);
+      return m ? [m[1], m[2]] : [t.replace(/[:=]$/, '')].filter(Boolean);
+    });
+}
+
+/** Subjek (1–4 perkataan, tanpa digit) pada kedudukan i yang diikuti nilai (markah/TP/TH). */
+function subjectAt(toks, i) {
+  for (let len = Math.min(4, toks.length - i - 1); len >= 1; len--) {
+    const words = toks.slice(i, i + len);
+    if (words.some((w) => /\d/.test(w))) continue;
+    const next = toks[i + len];
+    if (!next || !VALUE_KINDS.includes(tokenKind(next))) continue;
+    const subject = matchSubject(words.join(' '));
+    if (subject) return { len, subject };
+  }
+  return null;
+}
+
+/** Hurai satu baris sebaris: { bil, name, pairs: [{ subject, mark, grade, tp }] } atau null. */
+export function parseInlinePairs(line) {
+  let toks = lineTokens(line);
+  let bil = '';
+  if (toks[0] && /^\d{1,3}[.)]?$/.test(toks[0]) && toks.length > 2) {
+    bil = toks[0].replace(/[.)]$/, '');
+    toks = toks.slice(1);
+  }
+  let i = 0;
+  while (i < toks.length && !subjectAt(toks, i)) i += 1;
+  if (i === 0 || i >= toks.length) return null;
+  const name = toks.slice(0, i).join(' ');
+  if (/\d/.test(name)) return null;
+  // "Ahmad bin Mat 80": "Mat" sebahagian nama, bukan Matematik
+  if (/^(bin|binti|bt|bte|b|a\/l|a\/p|al|ap|@)\.?$/i.test(toks[i - 1])) return null;
+  const pairs = [];
+  while (i < toks.length) {
+    const hit = subjectAt(toks, i);
+    if (!hit) return null; // token tidak dijangka → bukan format sebaris
+    const pair = { subject: hit.subject, mark: '', grade: '', tp: '' };
+    let j = i + hit.len;
+    for (let n = 0; j < toks.length && n < 3 && !subjectAt(toks, j); n++, j++) {
+      const k = tokenKind(toks[j]);
+      if ((k === 'num' || k === 'absent') && pair.mark === '') pair.mark = toks[j];
+      else if (k === 'tp' && !pair.tp) pair.tp = toks[j];
+      else if (k === 'grade' && !pair.grade) pair.grade = toks[j];
+      else break;
+    }
+    if (j === i + hit.len) return null;
+    pairs.push(pair);
+    i = j;
+  }
+  return pairs.length ? { bil, name, pairs } : null;
+}
+
+/**
+ * Jika kebanyakan baris berbentuk "Nama  BM 67  MT 72 …", bina jadual biasa
+ * (pengepala + baris) supaya pengesan jadual boleh membacanya. Jika tidak, null.
+ */
+export function inlinePairsTable(lines) {
+  const parsed = lines.map(parseInlinePairs);
+  const hits = parsed.filter(Boolean);
+  if (!hits.length) return null;
+  const first = parsed.findIndex(Boolean);
+  const body = lines.length - first; // baris selepas mukadimah
+  if (hits.length < Math.max(1, Math.ceil(body * 0.5))) return null;
+  const cols = []; // { key, name, grade, tp }
+  for (const h of hits) {
+    for (const p of h.pairs) {
+      let c = cols.find((x) => x.key === p.subject.key);
+      if (!c) cols.push((c = { key: p.subject.key, name: p.subject.name, grade: false, tp: false }));
+      if (p.grade) c.grade = true;
+      if (p.tp) c.tp = true;
+    }
+  }
+  const withBil = hits.some((h) => h.bil);
+  const header = [...(withBil ? ['Bil'] : []), 'Nama'];
+  for (const c of cols) {
+    header.push(c.name);
+    if (c.grade) header.push(`${c.name} Gred`);
+    if (c.tp) header.push(`${c.name} TP`);
+  }
+  const out = lines.slice(0, first).map(smartSplitLine); // mukadimah (tajuk, kelas…)
+  out.push(header);
+  lines.slice(first).forEach((line, k) => {
+    const h = parsed[first + k];
+    if (!h) {
+      // baris nama tanpa markah (cth. "3. Badrul bin Ali") dikekalkan; nota kaki dll. diabaikan
+      const t = lineTokens(line);
+      const bil = t[0] && /^\d{1,3}[.)]?$/.test(t[0]) ? t.shift().replace(/[.)]$/, '') : '';
+      const name = t.join(' ');
+      if (name && !/\d/.test(name) && t.length >= 2) out.push([...(withBil ? [bil] : []), name]);
+      return;
+    }
+    const row = [...(withBil ? [h.bil] : []), h.name];
+    for (const c of cols) {
+      const p = h.pairs.find((x) => x.subject.key === c.key);
+      row.push(p ? p.mark : '');
+      if (c.grade) row.push(p ? p.grade : '');
+      if (c.tp) row.push(p ? p.tp : '');
+    }
+    out.push(row);
+  });
+  return out;
+}
+
 export function rowsFromText(text) {
   const lines = String(text || '')
     .replace(/\r\n?/g, '\n')
     .split('\n')
     .map((l) => l.replace(/ /g, ' ').trimEnd())
     .filter((l) => l.trim().length);
-  return lines.map(smartSplitLine);
+  return inlinePairsTable(lines) || lines.map(smartSplitLine);
 }
 
 /**

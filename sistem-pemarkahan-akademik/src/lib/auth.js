@@ -76,8 +76,26 @@ export function teacherRef(uid) {
   return doc(db, COL.teachers, uid);
 }
 
+// Panggilan serentak (pendaftaran + onAuthStateChanged) disusun satu demi satu supaya profil tidak
+// dicipta dua kali (cipta kedua = "update" penuh yang ditolak oleh rules).
+const inflight = new Map();
+let registering = null;
+
 /** Cipta profil guru jika belum ada; kemas kini masa log masuk jika sudah ada. */
 export async function ensureTeacherProfile(user, extra = {}) {
+  // Semasa pendaftaran e-mel, tunggu profil (dengan nama penuh) dicipta oleh pendaftaran itu sendiri
+  if (registering && !extra.fromRegister) await registering.catch(() => {});
+  const key = user.uid;
+  const prev = inflight.get(key) || Promise.resolve();
+  const p = prev.catch(() => {}).then(() => ensureTeacherProfileOnce(user, extra));
+  inflight.set(key, p);
+  p.catch(() => {}).finally(() => {
+    if (inflight.get(key) === p) inflight.delete(key);
+  });
+  return p;
+}
+
+async function ensureTeacherProfileOnce(user, extra = {}) {
   const ref = teacherRef(user.uid);
   let snap = null;
   try {
@@ -99,7 +117,13 @@ export async function ensureTeacherProfile(user, extra = {}) {
       updatedAt: serverTimestamp(),
       lastLoginAt: serverTimestamp()
     };
-    await setDoc(ref, data);
+    try {
+      await setDoc(ref, data);
+    } catch (e) {
+      // Profil sebenarnya sudah wujud (cth. semakan awal gagal kerana luar talian): kemas kini masa log masuk sahaja
+      if (e?.code !== 'permission-denied') throw e;
+      await updateDoc(ref, { lastLoginAt: serverTimestamp() });
+    }
     return data;
   }
   const cur = snap.data();
@@ -110,14 +134,21 @@ export async function ensureTeacherProfile(user, extra = {}) {
 }
 
 export async function registerWithEmail({ name, email, password }) {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  let done;
+  registering = new Promise((r) => (done = r));
   try {
-    await updateProfile(cred.user, { displayName: name.trim() });
-  } catch {
-    /* tidak kritikal */
+    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+    try {
+      await updateProfile(cred.user, { displayName: name.trim() });
+    } catch {
+      /* tidak kritikal */
+    }
+    await ensureTeacherProfile(cred.user, { name: name.trim(), fromRegister: true });
+    return cred.user;
+  } finally {
+    done();
+    registering = null;
   }
-  await ensureTeacherProfile(cred.user, { name: name.trim() });
-  return cred.user;
 }
 
 export async function loginWithEmail(email, password) {
@@ -167,9 +198,21 @@ export async function createPasswordForCurrentUser(password) {
     } else if (e?.code === 'auth/requires-recent-login') {
       await reauthenticateWithPopup(user, googleProvider());
       await linkWithCredential(user, cred);
+    } else if (e?.code === 'auth/email-already-in-use') {
+      // E-mel itu milik akaun INI sendiri (log masuk Google): tetapkan kata laluan terus pada akaun semasa.
+      try {
+        await updatePassword(user, password);
+      } catch (e2) {
+        if (e2?.code !== 'auth/requires-recent-login') throw e2;
+        await reauthenticateWithPopup(user, googleProvider());
+        await updatePassword(user, password);
+      }
     } else throw e;
   }
   await user.reload();
+  if (!hasPasswordProvider(auth.currentUser)) {
+    throw Object.assign(new Error('Kata laluan belum dapat dipautkan pada akaun ini. Sila log keluar, log masuk semula dengan Google dan cuba lagi.'), { code: 'spa/password-not-linked' });
+  }
   await updateDoc(teacherRef(user.uid), { passwordSet: true, updatedAt: serverTimestamp() }).catch(async () => {
     await ensureTeacherProfile(user);
   });

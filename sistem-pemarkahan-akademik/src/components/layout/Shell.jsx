@@ -132,11 +132,24 @@ export function SyncBadge({ compact = false }) {
   );
 }
 
+// "Cikgu Nur Aisyah binti Ahmad" → "Nur Aisyah" (gelaran dibuang supaya tidak jadi "Cikgu Cikgu …")
+const TITLE_RE = /^(cikgu|cgu|cg\.?|puan|pn\.?|encik|en\.?|tuan|tn\.?|ustazah|ustaz|ust\.?|dr\.?|prof\.?|haji|hjh?\.?|hajah|sir|madam|mdm\.?|teacher|mr\.?|mrs\.?|ms\.?)\s+/i;
+function shortName(full) {
+  let s = String(full || '').trim().replace(/\s+/g, ' ');
+  for (let i = 0; i < 3 && TITLE_RE.test(s); i++) s = s.replace(TITLE_RE, '');
+  const w = s.split(' ').filter(Boolean);
+  if (!w.length) return '';
+  return w[1] && !/^(bin|binti|bt\.?|bte\.?|b\.|a\/l|a\/p|al|ap|@)$/i.test(w[1]) ? `${w[0]} ${w[1]}` : w[0];
+}
+
 function Topbar() {
   const now = useNow(1000);
   const { user, isAdmin } = useAuth();
   const { teacher, grading, gradingSource, watch } = useData();
-  const name = (teacher?.name || user?.displayName || '').split(' ').slice(0, 2).join(' ');
+  const raw = teacher?.name || user?.displayName || '';
+  // Nama yang sekadar salinan e-mel (cth. akaun admin tanpa nama) tidak dipaparkan sebagai "Cikgu admin"
+  const emailLocal = (user?.email || '').split('@')[0].toLowerCase();
+  const name = raw && raw.trim().toLowerCase() !== emailLocal ? shortName(raw) : '';
   const hello = `${greeting(now)}${name ? `, Cikgu ${name}` : ''}`;
   // Admin sahaja: laporan pemantau KPM dibandingkan dengan skim AKTIF
   const { report } = useKpmWatch(isAdmin);

@@ -50,7 +50,7 @@ export default function Reports() {
         <h2 className="text-xl font-bold text-ink sm:text-2xl">Laporan & Cetak</h2>
         <p className="text-sm text-ink-mute">Pilih murid yang hendak dicetak — Excel, PDF, Word atau terus ke pencetak.</p>
       </div>
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <GlassCard className="p-3 sm:p-5">
           <div className="mb-3 flex flex-wrap gap-2">
             <select className="field !w-auto max-w-full" value={classId} onChange={(e) => setClassId(e.target.value)} aria-label="Pilih kelas">

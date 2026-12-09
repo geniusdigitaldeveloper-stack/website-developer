@@ -109,7 +109,7 @@ export default function Settings() {
         <h2 className="text-xl font-bold text-ink sm:text-2xl">Tetapan</h2>
         <p className="text-sm text-ink-mute">{user?.email}</p>
       </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <GlassCard className="p-4 sm:p-5">
           <SectionTitle title={<span className="inline-flex items-center gap-2"><User size={17} className="text-wine-700" />Profil guru & sekolah</span>} subtitle="Semua medan boleh diedit bila-bila masa. Tidak wajib." />
           <form onSubmit={saveProfile} className="space-y-3">

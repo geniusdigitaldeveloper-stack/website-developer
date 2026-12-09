@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnOpen } from '../../lib/useResetOnOpen.js';
 import { Layers, Save } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 import { TextField, SelectField } from '../ui/Field.jsx';
@@ -15,13 +16,13 @@ export default function ClassFormModal({ open, onClose, cls = null, defaultLevel
   const { uid } = useAuth();
   const { teacher } = useData();
   const toast = useToast();
-  const [form, setForm] = useState({ name: '', level: defaultLevel, stage: 'Y1', year: new Date().getFullYear(), schoolName: '' });
+  const makeForm = () =>
+    cls
+      ? { name: cls.name || '', level: cls.level || 'rendah', stage: cls.stage || 'Y1', year: cls.year || new Date().getFullYear(), schoolName: cls.schoolName || '' }
+      : { name: '', level: defaultLevel, stage: STAGES[defaultLevel][0].id, year: new Date().getFullYear(), schoolName: teacher?.schoolName || '' };
+  const [form, setForm] = useState(makeForm);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    if (cls) setForm({ name: cls.name || '', level: cls.level || 'rendah', stage: cls.stage || 'Y1', year: cls.year || new Date().getFullYear(), schoolName: cls.schoolName || '' });
-    else setForm({ name: '', level: defaultLevel, stage: STAGES[defaultLevel][0].id, year: new Date().getFullYear(), schoolName: teacher?.schoolName || '' });
-  }, [open, cls, defaultLevel, teacher]);
+  useResetOnOpen(open, cls ? cls.id : `new:${defaultLevel}`, () => setForm(makeForm()));
 
   const save = async (e) => {
     e.preventDefault();

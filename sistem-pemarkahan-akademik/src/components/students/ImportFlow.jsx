@@ -8,34 +8,13 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useData } from '../../context/DataContext.jsx';
 import { useToast } from '../ui/Toast.jsx';
 import { readFiles } from '../../lib/parse/sources.js';
+import { guessExam, guessStage, guessYear, guessClassName } from '../../lib/parse/guess.js';
 import { planImport, commitImport, createClass } from '../../lib/store.js';
 import { STAGES, EXAM_PRESETS, LEVELS, schemeForStage, gradeFor, toPercent, levelOfStage, stageLabel } from '../../lib/kpm.js';
 import { SUBJECTS, SUBJECT_SUGGESTIONS, matchSubject, subjectKeyFor, subjectByKey } from '../../lib/subjects.js';
 import { norm, parseNumber, parseTP, parseGrade, titleName, uid as makeId, nameKey, looksLikeName } from '../../lib/text.js';
 
-// ------------------------------------------------------------------ teka
-function guessExam(text) {
-  const t = norm(text);
-  if (/\buasa\b/.test(t)) return 'UASA';
-  if (/matriks|\bmpt4?\b/.test(t)) return 'Matriks Pembelajaran (MPT4)';
-  if (/pertengahan|\bppt\b|\bmid\b/.test(t)) return 'Peperiksaan Pertengahan Tahun (PPT)';
-  if (/percubaan|\btrial\b/.test(t)) return 'Percubaan SPM';
-  if (/akhir tahun|\bpat\b|\bfinal\b|\bpeperiksaan akhir\b/.test(t)) return 'Peperiksaan Akhir Tahun (PAT)';
-  if (/\bujian\b|bulanan|\bub\d\b/.test(t)) return 'Ujian Bulanan';
-  return null;
-}
-function guessStage(text) {
-  const t = norm(text);
-  let m = t.match(/\b(?:tingkatan|ting|form|tg)\s*([1-5])\b/);
-  if (m) return `F${m[1]}`;
-  m = t.match(/\b(?:tahun|thn|year|darjah)\s*([1-6])\b/);
-  if (m) return `Y${m[1]}`;
-  return null;
-}
-function guessYear(text) {
-  const m = String(text || '').match(/\b(20[1-4]\d)\b/);
-  return m ? Number(m[1]) : null;
-}
+// ------------------------------------------------------------------ teka (lib/parse/guess.js)
 function defaultExamFor(stage) {
   return /^F[45]$/.test(stage) ? 'Peperiksaan Akhir Tahun (PAT)' : 'UASA';
 }
@@ -77,23 +56,39 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
   const [opts, setOpts] = useState(null);
+  const [classTouched, setClassTouched] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Tetapan awal (kelas, peringkat, tahun, peperiksaan)
   const initOpts = (hintText = '') => {
     const cls = preset.classId ? classById[preset.classId] : null;
-    const stage = preset.stage || cls?.stage || guessStage(hintText) || (preset.level === 'menengah' ? 'F1' : 'Y1');
+    // Kelas daripada tajuk fail ("Kelas: 4 Bestari"): guna kelas sedia ada (nama & tahun sama) atau cadang kelas baharu
+    const clsName = cls ? '' : guessClassName(hintText);
+    const fileYear = guessYear(hintText);
+    const same = clsName ? classes.filter((c) => norm(c.name) === norm(clsName)) : [];
+    const found = same.find((c) => !fileYear || Number(c.year) === fileYear) || null;
+    const stage = preset.stage || cls?.stage || found?.stage || guessStage(hintText, clsName) || (preset.level === 'menengah' ? 'F1' : 'Y1');
     const level = levelOfStage(stage) || preset.level || 'rendah';
+    const chosen = cls || found;
     return {
-      classMode: cls ? 'existing' : 'none',
-      classId: cls?.id || classes[0]?.id || '',
-      newClassName: '',
+      classMode: chosen ? 'existing' : clsName ? 'new' : 'none',
+      classId: chosen?.id || classes[0]?.id || '',
+      newClassName: chosen ? '' : clsName,
       level,
       stage,
-      year: preset.year || cls?.year || guessYear(hintText) || new Date().getFullYear(),
+      // Tahun yang tertulis dalam fail diutamakan (cth. fail UASA 2026 dimuat naik di halaman kelas 2025)
+      year: fileYear || preset.year || cls?.year || found?.year || new Date().getFullYear(),
       exam: preset.exam || guessExam(hintText) || defaultExamFor(stage)
     };
   };
+
+  // Senarai kelas mungkin tiba selepas fail siap dibaca: pilih kelas sedia ada yang sepadan (nama & tahun)
+  // selagi guru belum mengubah pilihan kelas sendiri.
+  useEffect(() => {
+    if (!opts || classTouched || opts.classMode !== 'new' || !opts.newClassName) return;
+    const hit = classes.find((c) => norm(c.name) === norm(opts.newClassName) && Number(c.year) === Number(opts.year));
+    if (hit) setOpts((o) => ({ ...o, classMode: 'existing', classId: hit.id, newClassName: '', stage: hit.stage || o.stage, level: hit.level || o.level }));
+  }, [classes, opts, classTouched]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -101,6 +96,7 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
     setErrors([]);
     setParts([]);
     setShowRaw(false);
+    setClassTouched(false);
     if (manual || !files?.length) {
       const level = preset.level || classById[preset.classId]?.level || 'rendah';
       const subjects = SUBJECT_SUGGESTIONS[level].slice(0, 4).map((k) => makeSubject(subjectByKey(k).name));
@@ -120,7 +116,7 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
     })
       .then((res) => {
         if (cancelled) return;
-        const hint = [...files].map((f) => f.name).join(' ') + ' ' + res.parts.map((p) => p.label).join(' ');
+        const hint = [[...files].map((f) => f.name).join(' '), ...res.parts.map((p) => `${p.label || ''}\n${p.draft?.meta?.preamble || ''}`)].join('\n');
         const d = cloneDraft(res.merged || { subjects: [], rows: [], warnings: [] });
         if (!d.rows.length) d.rows = [emptyRow(d.subjects)];
         markDuplicates(d);
@@ -226,6 +222,9 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, opts]);
 
+  const overwriteCount = planned ? planned.plan.filter((p) => p.existing?.results?.[planned.rid]).length : 0;
+  const pickedClass = resolvedClassId ? classById[resolvedClassId] : null;
+  const yearNote = pickedClass && opts?.year && Number(pickedClass.year) !== Number(opts.year) ? `Kelas "${pickedClass.name}" berdaftar untuk tahun ${pickedClass.year}. Keputusan ini akan disimpan sebagai ${opts.exam || 'peperiksaan'} tahun ${opts.year}.` : '';
   const canSave = phase === 'review' && activeRows.length > 0 && problems.length === 0 && !saving;
 
   const save = async () => {
@@ -333,17 +332,21 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
           {showRaw && <pre className="scroll-thin max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-white/70 p-3 text-[0.7rem] text-ink-soft">{rawText}</pre>}
 
           {/* --- Tetapan simpanan --- */}
-          <div className="grid gap-3 rounded-2xl bg-white/55 p-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 rounded-2xl bg-white/55 p-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="lg:col-span-2">
               <span className="label">Kelas (tidak wajib)</span>
               <div className="flex gap-2">
                 <select className="field" value={opts.classMode === 'existing' ? opts.classId : opts.classMode === 'new' ? '__new' : ''} onChange={(e) => {
                   const v = e.target.value;
+                  setClassTouched(true);
                   if (v === '__new') setOpts({ ...opts, classMode: 'new' });
                   else if (!v) setOpts({ ...opts, classMode: 'none' });
                   else {
+                    // Tahun keputusan TIDAK ditukar ikut kelas: jika ditukar senyap, markah tahun baharu boleh
+                    // menimpa keputusan tahun lepas. Tahap ikut kelas hanya jika tahunnya sama.
                     const c = classById[v];
-                    setOpts({ ...opts, classMode: 'existing', classId: v, stage: c?.stage || opts.stage, level: c?.level || opts.level, year: c?.year || opts.year });
+                    const sameYear = c && Number(c.year) === Number(opts.year);
+                    setOpts({ ...opts, classMode: 'existing', classId: v, stage: sameYear ? c.stage || opts.stage : opts.stage, level: sameYear ? c.level || opts.level : opts.level, year: opts.year || c?.year });
                   }
                 }}>
                   <option value="">— Tanpa kelas (isi kemudian) —</option>
@@ -355,7 +358,10 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
                   <option value="__new">+ Kelas baharu…</option>
                 </select>
               </div>
-              {opts.classMode === 'new' && <input className="field mt-2" placeholder="Nama kelas, cth. 4 Bestari" value={opts.newClassName} onChange={(e) => setOpts({ ...opts, newClassName: e.target.value })} data-autofocus />}
+              {opts.classMode === 'new' && <input className="field mt-2" placeholder="Nama kelas, cth. 4 Bestari" value={opts.newClassName} onChange={(e) => {
+                    setClassTouched(true);
+                    setOpts({ ...opts, newClassName: e.target.value });
+                  }} data-autofocus />}
             </div>
             <div>
               <span className="label">Peringkat & Tahap</span>
@@ -398,6 +404,21 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
               Skim gred: <b className="text-ink">{scheme?.name}</b> ({scheme?.appliesTo}) — peperiksaan & TP disimpan <b>berasingan</b>. Import semula peperiksaan yang sama akan mengemas kini (tidak menduplikasi) murid sedia ada.
             </div>
           </div>
+
+          {(yearNote || overwriteCount > 0) && (
+            <div className="space-y-1">
+              {yearNote && (
+                <div className="flex items-center gap-2 rounded-xl bg-sky-50/90 px-3 py-2 text-xs font-medium text-sky-900">
+                  <Info size={14} className="shrink-0" /> {yearNote}
+                </div>
+              )}
+              {overwriteCount > 0 && (
+                <div className="flex items-center gap-2 rounded-xl bg-amber-50/90 px-3 py-2 text-xs font-medium text-amber-900">
+                  <AlertTriangle size={14} className="shrink-0" /> {overwriteCount} murid sudah mempunyai keputusan {opts.exam || 'peperiksaan'} {opts.year}. Markah baharu akan menggantikan markah lama bagi subjek yang sama (subjek lain dikekalkan). Tukar tahun / nama peperiksaan jika ini keputusan berbeza.
+                </div>
+              )}
+            </div>
+          )}
 
           {problems.length > 0 && (
             <div className="space-y-1">
@@ -602,4 +623,4 @@ function markDuplicates(d) {
   }
 }
 
-export { guessExam, guessStage, guessYear, parseTP, parseGrade };
+export { guessExam, guessStage, guessYear, guessClassName, parseTP, parseGrade };

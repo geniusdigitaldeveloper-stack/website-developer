@@ -15,14 +15,20 @@ export async function exportWord({ items, grading, teacher, app, cls, filter, ki
   const para = (t, o = {}) => new Paragraph({ children: [txt(t, o)], alignment: o.align, spacing: { after: o.after ?? 80, before: o.before ?? 0 }, heading: o.heading });
   const border = { style: BorderStyle.SINGLE, size: 2, color: 'E1CDD4' };
   const borders = { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border };
-  const table = (head, rows, { fontSize = 17, firstWide = true } = {}) =>
-    new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+  // Lebar lajur (twip): lajur nama lebih lebar supaya nama murid tidak berbalut; "Bil" sempit.
+  const weightOf = (h) => (/^bil\.?$/i.test(h) ? 0.55 : /nama/i.test(h) ? 3.2 : /subjek fokus|tafsiran|apa perlu|sebab/i.test(h) ? 2.4 : /^subjek$/i.test(h) ? 1.8 : 1);
+  const table = (head, rows, { fontSize = 17, firstWide = true, total = 10306 } = {}) => {
+    const wts = head.map((h) => weightOf(String(h || '')));
+    const sum = wts.reduce((a, b) => a + b, 0) || 1;
+    const cols = wts.map((w) => Math.max(400, Math.floor((total * w) / sum)));
+    return new Table({
+      width: { size: cols.reduce((a, b) => a + b, 0), type: WidthType.DXA },
+      columnWidths: cols,
       borders,
       rows: [
         new TableRow({
           tableHeader: true,
-          children: head.map((c) => new TableCell({ shading: { fill: WINE, type: ShadingType.CLEAR, color: 'auto' }, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [txt(c, { bold: true, color: 'FFFFFF', size: fontSize })] })] }))
+          children: head.map((c, ci) => new TableCell({ width: { size: cols[ci], type: WidthType.DXA }, shading: { fill: WINE, type: ShadingType.CLEAR, color: 'auto' }, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [txt(c, { bold: true, color: 'FFFFFF', size: fontSize })] })] }))
         }),
         ...rows.map(
           (r, ri) =>
@@ -30,6 +36,7 @@ export async function exportWord({ items, grading, teacher, app, cls, filter, ki
               children: r.map(
                 (c, ci) =>
                   new TableCell({
+                    width: { size: cols[ci] || cols[cols.length - 1], type: WidthType.DXA },
                     shading: ri % 2 ? { fill: 'FCF5F7', type: ShadingType.CLEAR, color: 'auto' } : undefined,
                     children: [new Paragraph({ alignment: ci === 0 || (firstWide && ci === 1) ? AlignmentType.LEFT : AlignmentType.CENTER, children: [txt(c, { size: fontSize, bold: String(r[0]).startsWith('PURATA') })] })]
                   })
@@ -38,6 +45,7 @@ export async function exportWord({ items, grading, teacher, app, cls, filter, ki
         )
       ]
     });
+  };
   const headerBlock = (subtitle) => {
     const out = [];
     if (logo) out.push(new Paragraph({ children: [new ImageRun({ type: 'png', data: dataUrlToBytes(logo.url), transformation: { width: Math.round((logo.w / logo.h) * 48), height: 48 } })] }));
@@ -54,9 +62,9 @@ export async function exportWord({ items, grading, teacher, app, cls, filter, ki
     const children = [
       ...headerBlock(`${h.appName} · ${cls ? `Kelas ${cls.name}` : 'Senarai murid'} · ${h.filterText}${h.teacherName ? ` · Guru: ${h.teacherName}` : ''}`),
       section('BAHAGIAN 1: PEPERIKSAAN (markah & gred)'),
-      table(t.exam.head, t.exam.rows, { fontSize: t.subjects.length > 8 ? 13 : 15 }),
+      table(t.exam.head, t.exam.rows, { fontSize: t.subjects.length > 8 ? 13 : 15, total: 15398 }),
       section('BAHAGIAN 2: TAHAP PENGUASAAN (TP) — berasingan daripada markah'),
-      table(t.tp.head, t.tp.rows, { fontSize: 15 }),
+      table(t.tp.head, t.tp.rows, { fontSize: 15, total: 15398 }),
       section('KEPUTUSAN AKHIR & SUBJEK FOKUS'),
       table(
         ['Bil', 'Nama Murid', 'Sebelum', 'Terkini', 'Beza', 'Keputusan Akhir', 'Subjek Fokus'],
@@ -64,7 +72,7 @@ export async function exportWord({ items, grading, teacher, app, cls, filter, ki
           const cmp = it.sug.comparison;
           return [i + 1, it.student.name, cmp.prev ? `${cmp.prev.label}: ${fmt(cmp.prev.avg)}%` : '–', cmp.last ? `${cmp.last.label}: ${fmt(cmp.last.avg)}%` : '–', cmp.verdict === 'tiada' ? '–' : fmtSigned(cmp.overallDelta), verdictText(it).title, it.sug.focus.slice(0, 3).map((f) => f.name).join(', ') || '–'];
         }),
-        { fontSize: 15 }
+        { fontSize: 15, total: 15398 }
       )
     ];
     sections.push({ properties: { page: { size: { orientation: PageOrientation.LANDSCAPE }, margin: { top: 720, bottom: 720, left: 720, right: 720 } } }, footers: { default: footer }, children });

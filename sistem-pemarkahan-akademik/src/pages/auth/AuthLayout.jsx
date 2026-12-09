@@ -15,7 +15,7 @@ export default function AuthLayout({ children, heroTitle, heroText }) {
   const { app } = useData();
   return (
     <div className="relative z-10 flex min-h-[100dvh] items-center justify-center p-3 safe-pad sm:p-6 lg:p-10">
-      <motion.div variants={page} initial="initial" animate="animate" className="glass-panel grid w-full max-w-6xl overflow-hidden rounded-[2rem] lg:grid-cols-[1.05fr_1fr] lg:rounded-[2.4rem] 3xl:max-w-[1600px]">
+      <motion.div variants={page} initial="initial" animate="animate" className="glass-panel grid grid-cols-1 w-full max-w-6xl overflow-hidden rounded-[2rem] lg:grid-cols-[1.05fr_1fr] lg:rounded-[2.4rem] 3xl:max-w-[1600px]">
         {/* Hero */}
         <div className="glass-wine relative hidden flex-col justify-between overflow-hidden rounded-none p-10 lg:flex 3xl:p-14">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-2xl" />

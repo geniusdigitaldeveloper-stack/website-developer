@@ -145,3 +145,31 @@ describe('gabung draf (helaian/gambar berbeza)', () => {
     expect(Object.values(ali.values).map((v) => v.mark).sort()).toEqual([55, 70]);
   });
 });
+
+describe('teks sebaris "Nama  BM 67  MT 72"', () => {
+  const text = 'Senarai markah PAT\n1. Hakim bin Yusof  BM 67  MT 72\n2. Aina binti Musa  BM 81  MT 59\n3. Badrul bin Ali\nDisediakan oleh: Cikgu Nur';
+  const d = detectTable(rowsFromText(text));
+  it('semua murid dikesan tanpa nombor indeks', () => {
+    expect(d.rows.map((r) => r.name)).toEqual(['Hakim bin Yusof', 'Aina binti Musa', 'Badrul bin Ali']);
+  });
+  it('markah dipadankan dengan subjek', () => {
+    expect(d.subjects.map((s) => s.key)).toEqual(['bm', 'mt']);
+    expect(val(d, 0, 'bm').mark).toBe(67);
+    expect(val(d, 1, 'mt').mark).toBe(59);
+  });
+  it('gred & TP sebaris diasingkan', () => {
+    const d2 = detectTable(rowsFromText('Ahmad bin Ali BM:80 A TP5 Sains 70 B TP4\nSiti binti Abu BM 90 A TP6 Sains 66 B TP4'));
+    expect(val(d2, 0, 'bm').mark).toBe(80);
+    expect(val(d2, 0, 'bm').tp).toBe(5);
+    expect(val(d2, 1, 'sn').tp).toBe(4);
+  });
+  it('nama "bin Mat" bukan subjek Matematik; jadual biasa tidak terjejas', () => {
+    const d3 = detectTable(rowsFromText('Bil Nama BM MT\n1 Ahmad bin Mat 80 70\n2 Siti binti Abu 90 60'));
+    expect(d3.rows.map((r) => r.name)).toEqual(['Ahmad bin Mat', 'Siti binti Abu']);
+    expect(val(d3, 0, 'mt').mark).toBe(70);
+  });
+  it('indeks "2. " dibuang daripada nama dalam jadual berpemisah', () => {
+    const d4 = detectTable([['Nama', 'BM'], ['1. Ali bin Abu', 70], ['2) Siti binti Omar', 80]]);
+    expect(d4.rows.map((r) => r.name)).toEqual(['Ali bin Abu', 'Siti binti Omar']);
+  });
+});

@@ -77,16 +77,19 @@ export default function Dashboard() {
         <StatsCard title="Murid Meningkat" value={agg.up.length} icon={TrendingUp} change={agg.compared ? `${upPct}%` : undefined} trend={upPct >= 50 ? 'up' : 'down'} subtitle={agg.compared ? `${agg.down.length} menurun · ${agg.flat.length} kekal` : 'Perlu ≥2 tahun/peperiksaan'} onClick={() => navigate('/analitik')} />
       </motion.div>
 
+      {/* Satu kedudukan tetap: panel tidak dipasang semula apabila data dimuatkan / murid pertama disimpan
+          (jika dipasang semula, aliran import yang sedang dibuka akan hilang). */}
+      <AddStudentsPanel title={students.length === 0 && ready ? 'Mula di sini: tambah senarai murid anda' : undefined} />
+
       {students.length === 0 && ready ? (
         <>
-          <AddStudentsPanel title="Mula di sini: tambah senarai murid anda" />
           <GlassCard className="p-2">
             <EmptyState icon={GraduationCap} title="Belum ada murid" text="Muat naik fail Excel/PDF/Word, ambil gambar senarai markah dengan kamera, atau pilih gambar dari galeri. Nama, markah, gred & TP akan dikesan secara automatik." />
           </GlassCard>
         </>
       ) : (
         <>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.1fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.1fr)]">
             <GlassCard variant="wine" className="flex flex-col items-center justify-between gap-4 p-5 sm:flex-row xl:flex-col">
               <div className="self-start">
                 <h3 className="text-base font-bold">Peratus murid meningkat</h3>
@@ -117,9 +120,7 @@ export default function Dashboard() {
             </GlassCard>
           </div>
 
-          <AddStudentsPanel />
-
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <StudentList title="Perlu perhatian" subtitle="Menurun, gred lemah atau TP di bawah tahap minimum" icon={TrendingDown} items={attention.slice(0, 6)} grading={grading} classById={classById} empty="Tiada murid yang memerlukan perhatian segera." />
             <StudentList title="Peningkatan terbaik" subtitle="Perbezaan purata berbanding tempoh sebelumnya" icon={TrendingUp} items={topUp.slice(0, 6)} grading={grading} classById={classById} empty="Tambah keputusan tahun/peperiksaan kedua untuk melihat peningkatan." />
           </div>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnOpen } from '../../lib/useResetOnOpen.js';
 import { UserCog, Save } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 import { TextField, SelectField, TextArea } from '../ui/Field.jsx';
@@ -15,9 +16,7 @@ export default function StudentInfoModal({ open, onClose, student }) {
   const toast = useToast();
   const [form, setForm] = useState({ name: '', ic: '', gender: '', classId: '', notes: '' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (open && student) setForm({ name: student.name || '', ic: student.ic || '', gender: student.gender || '', classId: student.classId || '', notes: student.notes || '' });
-  }, [open, student]);
+  useResetOnOpen(open && !!student, student?.id, () => setForm({ name: student.name || '', ic: student.ic || '', gender: student.gender || '', classId: student.classId || '', notes: student.notes || '' }));
   const save = async (e) => {
     e.preventDefault();
     if (!form.name.trim()) return;

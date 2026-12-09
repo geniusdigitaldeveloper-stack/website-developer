@@ -79,7 +79,7 @@ export default function Classes() {
                 <EmptyState icon={lv === 'rendah' ? School : GraduationCap} title={`Tiada kelas ${LEVELS[lv].toLowerCase()}`} text="Cipta kelas, atau terus tambah murid — nama kelas boleh diisi kemudian." />
               </GlassCard>
             ) : (
-              <motion.div variants={stagger(0.05)} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4">
+              <motion.div variants={stagger(0.05)} className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 3xl:grid-cols-4">
                 {list.map((c) => (
                   <ClassCard key={c.id} cls={c} students={students.filter((s) => s.classId === c.id)} grading={grading} />
                 ))}

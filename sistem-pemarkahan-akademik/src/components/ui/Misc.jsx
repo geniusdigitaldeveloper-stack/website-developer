@@ -34,9 +34,11 @@ const AVATAR_BG = ['from-wine-300 to-wine-500', 'from-rose-200 to-rose-400', 'fr
 
 export function Avatar({ name, size = 36, className = '', src }) {
   const idx = [...String(name || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_BG.length;
-  if (src) return <img src={src} alt="" className={`shrink-0 rounded-full object-cover ${className}`} style={{ width: size, height: size }} />;
+  // rem (bukan px): avatar membesar bersama fon akar di TV / skrin besar
+  const dim = `${size / 16}rem`;
+  if (src) return <img src={src} alt="" className={`shrink-0 rounded-full object-cover ${className}`} style={{ width: dim, height: dim }} />;
   return (
-    <span className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-br ${AVATAR_BG[idx]} font-bold text-wine-950 ${className}`} style={{ width: size, height: size, fontSize: size * 0.36 }} aria-hidden="true">
+    <span className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-br ${AVATAR_BG[idx]} font-bold text-wine-950 ${className}`} style={{ width: dim, height: dim, fontSize: `${(size * 0.36) / 16}rem` }} aria-hidden="true">
       {initials(name)}
     </span>
   );

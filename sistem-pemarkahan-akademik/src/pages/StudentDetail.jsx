@@ -151,7 +151,7 @@ export default function StudentDetail({ id }) {
           )}
 
           {/* Atas: % Peperiksaan & % TP (BERASINGAN) + Keputusan akhir */}
-          <motion.div variants={stagger(0.08)} className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <motion.div variants={stagger(0.08)} className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             <GlassCard variant="wine" className="flex items-center justify-between gap-4 p-5">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-white/75">
@@ -190,16 +190,16 @@ export default function StudentDetail({ id }) {
             </GlassCard>
             <motion.div variants={item} className={`relative overflow-hidden rounded-3xl bg-gradient-to-br p-5 text-white shadow-wine md:col-span-2 xl:col-span-1 ${toneCls}`}>
               <div className="text-xs font-semibold uppercase tracking-wide text-white/75">Keputusan akhir</div>
-              <div className="mt-1 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-3xl font-extrabold tracking-tight">{v.title}</div>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="break-words text-3xl font-extrabold tracking-tight">{v.title}</div>
                   {isNum(cmp.overallDelta) && (
                     <div className="mt-1 text-sm text-white/90">
                       {fmtSigned(cmp.overallDelta)} mata peratus · {cmp.prev?.label} → {cmp.last?.label}
                     </div>
                   )}
                 </div>
-                <div className="rounded-2xl bg-white/90 p-1.5">
+                <div className="shrink-0 rounded-2xl bg-white/90 p-1.5">
                   <TrendMini values={cmp.overallSeries} tone={v.tone === 'none' ? 'flat' : v.tone} className="h-14 w-32" />
                 </div>
               </div>
@@ -230,7 +230,7 @@ export default function StudentDetail({ id }) {
                 </div>
               }
             />
-            <div className="grid gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] 3xl:grid-cols-[22rem_minmax(0,1fr)]">
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] 3xl:grid-cols-[22rem_minmax(0,1fr)]">
               {/* Kiri: susunan subjek */}
               <ul className="scroll-thin flex max-h-[19rem] flex-col gap-1 overflow-y-auto pr-1 max-lg:flex-row max-lg:flex-wrap max-lg:max-h-none" aria-label="Subjek">
                 <li className="flex items-center gap-2 rounded-xl bg-white/60 px-2.5 py-1.5 text-sm font-bold max-lg:w-full">
@@ -312,7 +312,7 @@ export default function StudentDetail({ id }) {
           </GlassCard>
 
           {/* Cadangan */}
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <GlassCard className="p-4 sm:p-5">
               <SectionTitle title={<span className="inline-flex items-center gap-2"><Lightbulb size={17} className="text-amber-600" />Subjek perlu fokus untuk {sug.nextYear}</span>} subtitle="Subjek menurun, gred lemah atau TP di bawah tahap minimum — dan apa yang perlu dibuat." />
               {sug.focus.length === 0 ? (
@@ -401,7 +401,7 @@ export default function StudentDetail({ id }) {
           {/* Sejarah keputusan */}
           <section>
             <SectionTitle title="Semua keputusan" subtitle="Bahagian peperiksaan dan Tahap Penguasaan dipaparkan berasingan." right={<button type="button" className="btn btn-sm btn-wine" onClick={() => setEditor({ open: true, rid: null })}><Plus size={14} /> Tambah</button>} />
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {[...results].reverse().map((r) => (
                 <ResultCard key={r.id} result={r} grading={grading} onEdit={() => setEditor({ open: true, rid: r.id })} onDelete={() => setConfirm({ type: 'result', rid: r.id, label: `${r.exam} ${r.year}` })} />
               ))}
@@ -466,7 +466,7 @@ function ResultCard({ result, grading, onEdit, onDelete }) {
           </button>
         </div>
       </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="rounded-2xl bg-white/50 p-2">
           <div className="px-1 pb-1 text-[0.68rem] font-bold uppercase tracking-wide text-wine-700">Peperiksaan</div>
           <table className="tbl">

@@ -17,6 +17,11 @@ const IGNORE_HDR = /\b(jumlah|total|purata|average|mean|kedudukan|rank|ranking|g
 const QUAL_ONLY = new Set(['tp', 'markah', 'mark', 'marks', 'gred', 'grade', 'm', 'g', '%', 'skor', 'score', 'peratus', 'tahap penguasaan', 'tahap', 'penguasaan', 'pbd', 'tp pbd', 'markah %', 'markah peratus', 'pct', 'mp', 'k1', 'k2', 'kertas 1', 'kertas 2', 'paper 1', 'paper 2']);
 const NOT_DATA_NAME = /^(jumlah|purata|bilangan|min|maks|peratus|total|average|disediakan|disemak|guru|tandatangan|catatan|gps|gpmp|lulus|gagal|nama|name)\b/;
 
+/** Buang nombor indeks di hadapan nama: "2. Aina binti Musa" → "Aina binti Musa" */
+function stripIndex(name) {
+  return String(name || '').replace(/^\s*\d{1,3}\s*[.)]\s+(?=\S)/, '').trim();
+}
+
 function cellStr(c) {
   if (c === null || c === undefined) return '';
   return typeof c === 'string' ? c.trim() : String(c);
@@ -180,6 +185,7 @@ export function detectTable(rowsIn, opts = {}) {
   // --- pengepala berlapis ---
   let headerCells = rows[hdr.r].map(cellStr);
   let dataStart = hdr.r + 1;
+  let headStart = hdr.r;
   const next = rows[hdr.r + 1] || [];
   const prev = rows[hdr.r - 1] || [];
   const nextSc = scoreHeaderRow(next);
@@ -189,6 +195,7 @@ export function detectTable(rowsIn, opts = {}) {
     dataStart = hdr.r + 2;
   } else if (hdr.sc.qual >= 2 && prevSc.subj >= 1) {
     headerCells = combineHeader(prev, rows[hdr.r]);
+    headStart = hdr.r - 1;
   }
 
   // --- tentukan peranan setiap lajur ---
@@ -367,7 +374,7 @@ export function detectTable(rowsIn, opts = {}) {
 
   const out = [];
   for (const { nameRaw, cells } of prepared) {
-    const name = cellStr(nameRaw);
+    const name = stripIndex(cellStr(nameRaw));
     if (!name) continue;
     if (NOT_DATA_NAME.test(norm(name))) continue;
     if (scoreHeaderRow(cells).nameHdr) continue; // pengepala berulang (halaman PDF baharu)
@@ -413,8 +420,17 @@ export function detectTable(rowsIn, opts = {}) {
     subjects: subjects.map((s) => ({ id: s.id, key: s.key, name: s.name, matched: s.matched, full: s.full, hasMark: s.markCols.length > 0 || s.partCols.length > 0, hasTp: !!s.tpCol, hasGrade: !!s.gradeCol })),
     rows: out,
     warnings,
-    meta: { method: 'header', headerRow: hdr.r, align, source: opts.sourceLabel || '' }
+    meta: { method: 'header', headerRow: hdr.r, align, source: opts.sourceLabel || '', preamble: preambleText(rows.slice(0, headStart)) }
   };
+}
+
+/** Teks baris sebelum pengepala (tajuk, "Kelas: 4 Bestari", nama sekolah, tahun…) untuk tekaan tetapan. */
+function preambleText(rows) {
+  return rows
+    .map((r) => r.map(cellStr).filter((c) => c !== '').join(' '))
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 600);
 }
 
 function clampTp(n) {
@@ -435,7 +451,7 @@ export function detectHeaderless(rows, opts = {}, warningsIn = []) {
     const cells = r.map(cellStr).filter((c) => c !== '');
     const ni = cells.findIndex((c) => looksLikeName(c));
     if (ni === -1) continue;
-    const name = cells[ni];
+    const name = stripIndex(cells[ni]);
     if (NOT_DATA_NAME.test(norm(name))) continue;
     let ic = '';
     const vals = [];
@@ -552,5 +568,6 @@ export function mergeDrafts(drafts) {
       }
     }
   });
-  return { subjects, rows, warnings: list.flatMap((d) => d.warnings || []), meta: { method: 'merged', parts: list.length } };
+  const preamble = list.map((d) => d.meta?.preamble).filter(Boolean).join('\n').slice(0, 1200);
+  return { subjects, rows, warnings: list.flatMap((d) => d.warnings || []), meta: { method: 'merged', parts: list.length, preamble } };
 }

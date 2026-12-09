@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResetOnOpen } from '../../lib/useResetOnOpen.js';
 import { School, Save } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 import { TextField } from '../ui/Field.jsx';
@@ -15,9 +16,7 @@ export default function ProfileModal({ open, onClose }) {
   const toast = useToast();
   const [form, setForm] = useState({ name: '', schoolName: '' });
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (open) setForm({ name: teacher?.name || '', schoolName: teacher?.schoolName || '' });
-  }, [open, teacher]);
+  useResetOnOpen(open, 'profil', () => setForm({ name: teacher?.name || '', schoolName: teacher?.schoolName || '' }));
   const save = async (e) => {
     e.preventDefault();
     setBusy(true);

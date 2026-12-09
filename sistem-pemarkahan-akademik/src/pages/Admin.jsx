@@ -66,7 +66,7 @@ function fmtDateTime(v) {
   const d = tsDate(v);
   if (!d) return '–';
   try {
-    return d.toLocaleString('ms-MY', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleString('ms-MY', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   } catch {
     return d.toISOString().slice(0, 16).replace('T', ' ');
   }
@@ -272,7 +272,7 @@ function GeneralTab() {
   };
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <GlassCard className="p-4 sm:p-5">
         <SectionTitle title="Identiti sistem" subtitle="Dipaparkan di skrin log masuk, bar sisi, laporan PDF/Word dan cetakan." />
         <div className="mb-5 flex flex-wrap items-center gap-4">
@@ -394,7 +394,7 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
             <AlertTriangle size={16} className="mt-0.5 shrink-0" /> Julat daripada pemantau KPM telah dimuatkan. Sila semak setiap julat dengan dokumen rasmi sebelum menerbitkan.
           </p>
         )}
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <TextField label="Versi skim" value={draft.version} onChange={(e) => update((d) => (d.version = e.target.value.slice(0, 30)))} error={errors._meta?.[0]} placeholder="cth. 2027.01" />
           <TextField label="Tarikh berkuat kuasa" type="date" value={draft.effectiveDate} onChange={(e) => update((d) => (d.effectiveDate = e.target.value))} />
           <SelectField label="Tahap Penguasaan minimum" value={draft.tp.minimum} onChange={(e) => update((d) => (d.tp.minimum = Number(e.target.value)))}>
@@ -408,16 +408,16 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
         <TextArea className="mt-3" label="Nota / rujukan pekeliling" value={draft.note} onChange={(e) => update((d) => (d.note = e.target.value.slice(0, 1000)))} placeholder="cth. Surat Siaran KPM bil. …" />
       </GlassCard>
 
-      <div className="grid gap-4 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 2xl:grid-cols-2">
         {Object.values(draft.schemes).map((s) => (
           <BandsEditor key={s.id} scheme={s} errors={errors[s.id]} update={update} />
         ))}
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <GlassCard className="p-4 sm:p-5">
           <SectionTitle title="Skim mengikut tahun / tingkatan" subtitle="Skim gred yang digunakan untuk setiap tahap. Peperiksaan & TP tetap dikira berasingan." />
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {Object.entries(STAGES).map(([level, stages]) => (
               <div key={level}>
                 <p className="mb-2 text-xs font-bold uppercase tracking-wider text-wine-800">{LEVELS[level]}</p>
@@ -475,7 +475,7 @@ function BandsEditor({ scheme, errors, update }) {
   return (
     <GlassCard className="p-4 sm:p-5">
       <SectionTitle title={scheme.name} subtitle={scheme.appliesTo} />
-      <div className="mb-3 grid gap-2 sm:grid-cols-2">
+      <div className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
         <TextField label="Nama skim" value={scheme.name} onChange={(e) => update((d) => (d.schemes[id].name = e.target.value.slice(0, 60)))} />
         <TextField label="Digunakan untuk" value={scheme.appliesTo} onChange={(e) => update((d) => (d.schemes[id].appliesTo = e.target.value.slice(0, 80)))} />
         <TextField className="sm:col-span-2" label="Sumber / rujukan" value={scheme.source} onChange={(e) => update((d) => (d.schemes[id].source = e.target.value.slice(0, 240)))} />
@@ -593,7 +593,7 @@ function WatchTab({ watchState, onApply }) {
   };
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="space-y-4">
         <GlassCard className="p-4 sm:p-5">
           <SectionTitle
@@ -862,7 +862,7 @@ function AiTab() {
   };
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <GlassCard className="p-4 sm:p-5">
         <SectionTitle title={<span className="inline-flex items-center gap-2"><Sparkles size={17} className="text-wine-700" />Imbasan AI (pilihan)</span>} subtitle="Bantu membaca gambar/foto senarai markah yang sukar (tulisan tangan, foto senget). Lalai: dimatikan." />
         <div className="space-y-4">

@@ -116,7 +116,7 @@ export default function Analytics() {
             <StatsCard title={`TP${grading.tp.minimum} ke atas`} value={isNum(tpMinPct) ? fmt(tpMinPct) : '–'} suffix={isNum(tpMinPct) ? '%' : ''} icon={Target} spark={series.tp} subtitle={isNum(ov.tpAvg) ? `Purata TP${fmt(ov.tpAvg, 2)} (berasingan)` : 'Tiada data TP'} />
           </motion.div>
 
-          <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.1fr)]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.3fr)_minmax(0,1.1fr)]">
             <GlassCard className="p-4 sm:p-5">
               <SectionTitle title="Taburan gred peperiksaan" subtitle={`${scheme.name} · ${totalGrades} gred subjek`} />
               <div className="flex flex-col items-center gap-4 sm:flex-row 2xl:flex-col">

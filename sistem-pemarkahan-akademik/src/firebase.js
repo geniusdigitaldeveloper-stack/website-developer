@@ -17,7 +17,11 @@ export const firebaseConfig = {
   measurementId: 'G-0188MDCCKE'
 };
 
-export const app = initializeApp(firebaseConfig);
+// Mod emulator untuk ujian tempatan (npm run dev:emulator). Guna projek "demo-" supaya
+// ujian tidak sekali-kali menyentuh projek sebenar.
+export const USING_EMULATOR = import.meta.env.VITE_USE_EMULATOR === '1';
+
+export const app = initializeApp(USING_EMULATOR ? { ...firebaseConfig, projectId: 'demo-spa' } : firebaseConfig);
 export const auth = getAuth(app);
 auth.languageCode = 'ms';
 
@@ -35,8 +39,6 @@ function makeDb() {
 }
 export const db = makeDb();
 
-// Mod emulator untuk ujian tempatan (npm run dev -- --mode emulator)
-export const USING_EMULATOR = import.meta.env.VITE_USE_EMULATOR === '1';
 if (USING_EMULATOR) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);

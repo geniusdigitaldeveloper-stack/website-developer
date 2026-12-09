@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useResetOnOpen } from '../../lib/useResetOnOpen.js';
 import { ClipboardEdit, Plus, Trash2, Save } from 'lucide-react';
 import Modal from '../ui/Modal.jsx';
 import { GradeBadge, Spinner } from '../ui/Misc.jsx';
@@ -27,8 +28,7 @@ export default function ResultEditor({ open, onClose, student, resultId = null }
   const [rows, setRows] = useState([]);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (!open) return;
+  useResetOnOpen(open, resultId || 'baharu', () => {
     if (existing) {
       setMeta({ year: existing.year, exam: existing.exam, stage: existing.stage || cls?.stage || 'Y1' });
       setRows(rowsFromResult(existing));
@@ -38,8 +38,7 @@ export default function ResultEditor({ open, onClose, student, resultId = null }
       setMeta({ year: cls?.year || new Date().getFullYear(), exam: /^F[45]$/.test(stage) ? 'Peperiksaan Akhir Tahun (PAT)' : 'UASA', stage });
       setRows(SUBJECT_SUGGESTIONS[level].slice(0, 5).map((k, i) => ({ id: makeId('r'), key: k, name: subjectByKey(k).name, mark: null, markText: '', full: 100, tp: null, grade: null, order: i })));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, resultId]);
+  });
 
   const scheme = useMemo(() => schemeForStage(meta.stage, grading), [meta.stage, grading]);
   const level = levelOfStage(meta.stage) || 'rendah';
@@ -92,7 +91,7 @@ export default function ResultEditor({ open, onClose, student, resultId = null }
         </>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div>
           <span className="label">Peringkat</span>
           <select className="field" value={level} onChange={(e) => setMeta({ ...meta, stage: STAGES[e.target.value][0].id })}>

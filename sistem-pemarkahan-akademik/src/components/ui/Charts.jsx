@@ -14,20 +14,54 @@ export const DOWN_COLOR = '#b91c1c';
 
 export function useSize(ref) {
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const observed = useRef(null);
+  const stop = useRef(null);
+  // Tanpa senarai kebergantungan: elemen carta mungkin hanya dipasang selepas data tiba
+  // (cth. keadaan "Tiada data" dahulu) — perhati semula setiap kali elemen bertukar.
   useEffect(() => {
-    if (!ref.current) return undefined;
     const el = ref.current;
-    const update = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    if (el === observed.current) return;
+    stop.current?.();
+    stop.current = null;
+    observed.current = el;
+    if (!el) return;
+    const update = () =>
+      setSize((s) => (s.width === el.clientWidth && s.height === el.clientHeight ? s : { width: el.clientWidth, height: el.clientHeight }));
     update();
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', update);
-      return () => window.removeEventListener('resize', update);
+      stop.current = () => window.removeEventListener('resize', update);
+    } else {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      stop.current = () => ro.disconnect();
     }
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
+  });
+  useEffect(
+    () => () => {
+      stop.current?.();
+      stop.current = null;
+      observed.current = null;
+    },
+    []
+  );
   return size;
+}
+
+/** Skala antara muka = saiz fon akar / 16 (TV & skrin besar membesarkan fon akar; carta ikut serta). */
+function readUiScale() {
+  if (typeof window === 'undefined' || !window.getComputedStyle) return 1;
+  const fs = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+  return Math.max(1, Math.min(3, fs / 16));
+}
+export function useUiScale() {
+  const [k, setK] = useState(readUiScale);
+  useEffect(() => {
+    const on = () => setK(readUiScale());
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return k;
 }
 
 // --------------------------------------------------------------- Sparkline
@@ -59,7 +93,11 @@ export function Sparkline({ data = [], light = false, className = '' }) {
 }
 
 // -------------------------------------------------------------------- Ring
-export function Ring({ value = 0, size = 150, stroke = 10, label, sub, light = true, avatars = [] }) {
+export function Ring({ value = 0, size: baseSize = 150, stroke: baseStroke = 10, label, sub, light = true, avatars = [] }) {
+  const k = useUiScale();
+  const size = Math.round(baseSize * k);
+  const stroke = baseStroke * k;
+  const av = Math.round(30 * k);
   const v = Math.max(0, Math.min(100, Number(value) || 0));
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
@@ -93,17 +131,17 @@ export function Ring({ value = 0, size = 150, stroke = 10, label, sub, light = t
         <div className="pointer-events-none absolute inset-0 animate-[spin_40s_linear_infinite]">
           {avatars.slice(0, 5).map((a, i) => {
             const ang = (i / Math.min(5, avatars.length)) * Math.PI * 2 - Math.PI / 2;
-            const R = size / 2 + 4;
-            const x = size / 2 + Math.cos(ang) * R - 15;
-            const y = size / 2 + Math.sin(ang) * R - 15;
+            const R = size / 2 + 4 * k;
+            const x = size / 2 + Math.cos(ang) * R - av / 2;
+            const y = size / 2 + Math.sin(ang) * R - av / 2;
             return (
               <motion.span
                 key={a + i}
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{ delay: 0.8 + i * 0.12, type: 'spring', stiffness: 260, damping: 18 }}
-                className="absolute grid h-[30px] w-[30px] place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-wine-200 to-wine-400 text-[0.62rem] font-bold text-wine-900 shadow-md"
-                style={{ left: x, top: y }}
+                className="absolute grid place-items-center rounded-full border-2 border-white/80 bg-gradient-to-br from-wine-200 to-wine-400 text-[0.62rem] font-bold text-wine-900 shadow-md"
+                style={{ left: x, top: y, width: av, height: av }}
               >
                 {a}
               </motion.span>
@@ -116,18 +154,20 @@ export function Ring({ value = 0, size = 150, stroke = 10, label, sub, light = t
 }
 
 // -------------------------------------------------------------- Bar (berkumpulan)
-export function BarChart({ data = [], series = [], max = 100, height = 230, valueSuffix = '%', emptyText = 'Tiada data', ticks: tickProp }) {
+export function BarChart({ data = [], series = [], max = 100, height: baseHeight = 230, valueSuffix = '%', emptyText = 'Tiada data', ticks: tickProp }) {
   const ref = useRef(null);
   const { width } = useSize(ref);
   const [hover, setHover] = useState(null);
-  const padL = 34;
-  const padB = 30;
-  const padT = 10;
-  const innerW = Math.max(0, width - padL - 6);
+  const k = useUiScale();
+  const height = Math.round(baseHeight * k);
+  const padL = 34 * k;
+  const padB = 30 * k;
+  const padT = 10 * k;
+  const innerW = Math.max(0, width - padL - 6 * k);
   const innerH = height - padB - padT;
   const groupW = data.length ? innerW / data.length : 0;
-  const barW = Math.max(6, Math.min(26, (groupW - 10) / Math.max(1, series.length) - 4));
-  const gap = 4;
+  const gap = 4 * k;
+  const barW = Math.max(6 * k, Math.min(26 * k, (groupW - 10 * k) / Math.max(1, series.length) - gap));
   const ticks = tickProp || (max === 6 ? [0, 1, 2, 3, 4, 5, 6] : [0, 25, 50, 75, 100].map((t) => (t / 100) * max));
   if (!data.length) return <div className="grid h-40 place-items-center text-sm text-ink-mute">{emptyText}</div>;
   return (
@@ -138,8 +178,8 @@ export function BarChart({ data = [], series = [], max = 100, height = 230, valu
             const y = padT + innerH - (t / max) * innerH;
             return (
               <g key={t}>
-                <line x1={padL} x2={width - 4} y1={y} y2={y} stroke="rgba(90,40,55,0.12)" strokeDasharray={t === 0 ? '0' : '3 5'} />
-                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="#7b6a6f">
+                <line x1={padL} x2={width - 4 * k} y1={y} y2={y} stroke="rgba(90,40,55,0.12)" strokeWidth={k} strokeDasharray={t === 0 ? '0' : `${3 * k} ${5 * k}`} />
+                <text x={padL - 8 * k} y={y + 4 * k} textAnchor="end" fontSize={10.5 * k} fill="#7b6a6f">
                   {Number.isInteger(t) ? t : t.toFixed(1)}
                 </text>
               </g>
@@ -152,14 +192,14 @@ export function BarChart({ data = [], series = [], max = 100, height = 230, valu
                 <rect x={padL + gi * groupW} y={padT} width={groupW} height={innerH} fill="transparent" />
                 {series.map((s, si) => {
                   const v = typeof d[s.key] === 'number' ? d[s.key] : null;
-                  const h = v === null ? 0 : Math.max(3, (Math.min(max, v) / max) * innerH);
+                  const h = v === null ? 0 : Math.max(3 * k, (Math.min(max, v) / max) * innerH);
                   const x = gx + si * (barW + gap);
                   return (
                     <motion.rect
                       key={s.key}
                       x={x}
                       width={barW}
-                      rx={Math.min(8, barW / 2)}
+                      rx={Math.min(8 * k, barW / 2)}
                       fill={s.color}
                       opacity={hover === null || hover === gi ? 1 : 0.45}
                       initial={{ y: padT + innerH, height: 0 }}
@@ -168,7 +208,7 @@ export function BarChart({ data = [], series = [], max = 100, height = 230, valu
                     />
                   );
                 })}
-                <text x={padL + gi * groupW + groupW / 2} y={height - 10} textAnchor="middle" fontSize="11" fontWeight="600" fill="#4a3a3e">
+                <text x={padL + gi * groupW + groupW / 2} y={height - 10 * k} textAnchor="middle" fontSize={11 * k} fontWeight="600" fill="#4a3a3e">
                   {d.label}
                 </text>
               </g>
@@ -177,7 +217,7 @@ export function BarChart({ data = [], series = [], max = 100, height = 230, valu
         </svg>
       )}
       {hover !== null && data[hover] && (
-        <div className="pointer-events-none absolute z-10 rounded-xl glass-dark px-3 py-2 text-xs shadow-lg" style={{ left: Math.min(Math.max(8, padL + hover * groupW + groupW / 2 - 70), Math.max(8, width - 150)), top: 0 }}>
+        <div className="pointer-events-none absolute z-10 rounded-xl glass-dark px-3 py-2 text-xs shadow-lg" style={{ left: Math.min(Math.max(8, padL + hover * groupW + groupW / 2 - 70 * k), Math.max(8, width - 150 * k)), top: 0 }}>
           <div className="mb-1 font-semibold">{data[hover].fullLabel || data[hover].label}</div>
           {series.map((s) => (
             <div key={s.key} className="flex items-center gap-2">
@@ -202,7 +242,10 @@ function arcPath(cx, cy, r, a0, a1) {
   return `M${x0},${y0} A${r},${r} 0 ${large} 1 ${x1},${y1}`;
 }
 
-export function Donut({ segments = [], size = 170, stroke = 18, center, sub }) {
+export function Donut({ segments = [], size: baseSize = 170, stroke: baseStroke = 18, center, sub }) {
+  const k = useUiScale();
+  const size = Math.round(baseSize * k);
+  const stroke = baseStroke * k;
   const total = segments.reduce((a, s) => a + (s.value || 0), 0);
   const r = (size - stroke) / 2;
   const cx = size / 2;
@@ -254,14 +297,16 @@ export function HBar({ value = 0, max = 100, color = EXAM_COLOR, height = 8, del
  * Graf garis tahun ke tahun.
  * series: [{ key, name, color, values: [..], emphasis?: bool, dashed?: bool }]
  */
-export function LineChart({ labels = [], series = [], yMax = 100, yMin = 0, height = 280, valueSuffix = '%', yTicks }) {
+export function LineChart({ labels = [], series = [], yMax = 100, yMin = 0, height: baseHeight = 280, valueSuffix = '%', yTicks }) {
   const ref = useRef(null);
   const { width } = useSize(ref);
   const [hover, setHover] = useState(null);
-  const padL = 38;
-  const padR = 18;
-  const padT = 14;
-  const padB = 30;
+  const k = useUiScale();
+  const height = Math.round(baseHeight * k);
+  const padL = 38 * k;
+  const padR = 18 * k;
+  const padT = 14 * k;
+  const padB = 30 * k;
   const innerW = Math.max(0, width - padL - padR);
   const innerH = height - padT - padB;
   const n = labels.length;
@@ -284,7 +329,7 @@ export function LineChart({ labels = [], series = [], yMax = 100, yMin = 0, heig
         return { ...s, d };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [series, width, height, n]
+    [series, width, height, n, k]
   );
   const onMove = (e) => {
     if (!n || !width) return;
@@ -299,26 +344,26 @@ export function LineChart({ labels = [], series = [], yMax = 100, yMin = 0, heig
         <svg width={width} height={height} role="img" aria-label="Graf garis perbezaan peningkatan tahun ke tahun">
           {ticks.map((t) => (
             <g key={t}>
-              <line x1={padL} x2={width - padR} y1={yOf(t)} y2={yOf(t)} stroke="rgba(90,40,55,0.12)" strokeDasharray={t === yMin ? '0' : '3 5'} />
-              <text x={padL - 8} y={yOf(t) + 4} textAnchor="end" fontSize="10.5" fill="#7b6a6f">
+              <line x1={padL} x2={width - padR} y1={yOf(t)} y2={yOf(t)} stroke="rgba(90,40,55,0.12)" strokeWidth={k} strokeDasharray={t === yMin ? '0' : `${3 * k} ${5 * k}`} />
+              <text x={padL - 8 * k} y={yOf(t) + 4 * k} textAnchor="end" fontSize={10.5 * k} fill="#7b6a6f">
                 {t}
               </text>
             </g>
           ))}
           {labels.map((l, i) => (
-            <text key={l + i} x={xOf(i)} y={height - 9} textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#4a3a3e">
+            <text key={l + i} x={xOf(i)} y={height - 9 * k} textAnchor="middle" fontSize={11.5 * k} fontWeight="700" fill="#4a3a3e">
               {l}
             </text>
           ))}
-          {hover !== null && <line x1={xOf(hover)} x2={xOf(hover)} y1={padT} y2={padT + innerH} stroke="rgba(43,26,30,0.35)" strokeDasharray="4 4" />}
+          {hover !== null && <line x1={xOf(hover)} x2={xOf(hover)} y1={padT} y2={padT + innerH} stroke="rgba(43,26,30,0.35)" strokeWidth={k} strokeDasharray={`${4 * k} ${4 * k}`} />}
           {paths.map((s, si) => (
             <motion.path
               key={s.key}
               d={s.d}
               fill="none"
               stroke={s.color}
-              strokeWidth={s.emphasis ? 3.2 : 2}
-              strokeDasharray={s.dashed ? '6 5' : undefined}
+              strokeWidth={(s.emphasis ? 3.2 : 2) * k}
+              strokeDasharray={s.dashed ? `${6 * k} ${5 * k}` : undefined}
               strokeLinecap="round"
               strokeLinejoin="round"
               initial={{ pathLength: 0, opacity: 0 }}
@@ -329,14 +374,14 @@ export function LineChart({ labels = [], series = [], yMax = 100, yMin = 0, heig
           {paths.map((s, si) =>
             s.values.map((v, i) =>
               typeof v === 'number' ? (
-                <motion.circle key={`${s.key}-${i}`} cx={xOf(i)} cy={yOf(v)} r={s.emphasis ? 5 : 4} fill={s.color} stroke="#fff" strokeWidth="2" initial={{ scale: 0 }} animate={{ scale: hover === i ? 1.35 : 1 }} transition={{ delay: hover === null ? 0.6 + si * 0.06 + i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }} />
+                <motion.circle key={`${s.key}-${i}`} cx={xOf(i)} cy={yOf(v)} r={(s.emphasis ? 5 : 4) * k} fill={s.color} stroke="#fff" strokeWidth={2 * k} initial={{ scale: 0 }} animate={{ scale: hover === i ? 1.35 : 1 }} transition={{ delay: hover === null ? 0.6 + si * 0.06 + i * 0.05 : 0, type: 'spring', stiffness: 300, damping: 18 }} />
               ) : null
             )
           )}
         </svg>
       )}
       {hover !== null && (
-        <div className="pointer-events-none absolute z-10 min-w-[150px] rounded-xl glass-dark px-3 py-2 text-xs shadow-xl" style={{ left: Math.min(Math.max(4, xOf(hover) + 10), Math.max(4, width - 190)), top: 4 }}>
+        <div className="pointer-events-none absolute z-10 min-w-[9.4rem] rounded-xl glass-dark px-3 py-2 text-xs shadow-xl" style={{ left: Math.min(Math.max(4, xOf(hover) + 10 * k), Math.max(4, width - 190 * k)), top: 4 }}>
           <div className="mb-1 font-semibold">{labels[hover]}</div>
           {series.map((s) => (
             <div key={s.key} className="flex items-center gap-2 py-px">

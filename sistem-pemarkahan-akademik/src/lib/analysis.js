@@ -171,7 +171,12 @@ export function compareTimeline(timeline) {
   let overallDelta = null;
   if (last && prev) {
     const common = timeline.subjectKeys.filter((k) => isNum(last.subjects[k]?.pct) && isNum(prev.subjects[k]?.pct));
-    if (common.length) {
+    const countIn = (p) => timeline.subjectKeys.filter((k) => isNum(p.subjects[k]?.pct)).length;
+    const sameSet = common.length > 0 && common.length === countIn(last) && common.length === countIn(prev);
+    if (sameSet && isNum(last.avg) && isNum(prev.avg)) {
+      // Subjek sama: guna purata yang dipaparkan supaya beza konsisten dengan nombor di skrin (61.3 → 65.5 = +4.2)
+      overallDelta = round(last.avg - prev.avg, 1);
+    } else if (common.length) {
       overallDelta = round(mean(common.map((k) => last.subjects[k].pct)) - mean(common.map((k) => prev.subjects[k].pct)), 1);
     } else if (isNum(last.avg) && isNum(prev.avg)) {
       overallDelta = round(last.avg - prev.avg, 1);
