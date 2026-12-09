@@ -12,7 +12,7 @@ export function norm(s) {
     .trim();
 }
 
-/** Kunci selamat untuk laluan medan Firestore (a-z0-9_). */
+/** Kunci selamat (a-z0-9_) untuk ID data. */
 export function slug(s, max = 40) {
   const out = norm(s).replace(/[^a-z0-9 ]/g, '').trim().replace(/\s+/g, '_').slice(0, max);
   return out || 'subjek';

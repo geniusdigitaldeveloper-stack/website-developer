@@ -35,7 +35,7 @@ import { ConfirmDialog } from '../components/ui/Modal.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useData, DEFAULT_APP } from '../context/DataContext.jsx';
-import { saveAppSettings, saveGrading, saveAiSettings, saveWatchAck, listTeachers, setTeacherDisabled, adminCounts } from '../lib/store.js';
+import { saveAppSettings, saveGrading, saveWatchAck, buildSettingsFile, resetLocalSettings, settingsSource } from '../lib/store.js';
 import { DEFAULT_GRADING, STAGES, LEVELS, validateScheme, gradeFor, isNum } from '../lib/kpm.js';
 import { compareReport, mergeDetectedBands } from '../lib/kpmCompare.js';
 import { useKpmWatch, fetchLastRun, WORKFLOW_URL } from '../lib/kpmWatch.js';
@@ -47,10 +47,13 @@ import { stagger, item } from '../components/ui/motion.js';
 const TABS = [
   { value: 'umum', label: 'Umum', icon: Settings2 },
   { value: 'skim', label: 'Skim Gred KPM', icon: Scale },
-  { value: 'pemantau', label: 'Pemantau KPM', icon: Radar },
-  { value: 'guru', label: 'Guru', icon: Users },
-  { value: 'ai', label: 'Imbasan AI', icon: Sparkles }
+  { value: 'pemantau', label: 'Pemantau KPM', icon: Radar }
 ];
+
+const GH_REPO = 'geniusdigitaldeveloper-stack/website-developer';
+const GH_BRANCH = 'claude/eloquent-cori-fd5b4o';
+const GH_UPLOAD = `https://github.com/${GH_REPO}/upload/${GH_BRANCH}/docs`;
+const GH_FILE = `https://github.com/${GH_REPO}/edit/${GH_BRANCH}/docs/tetapan.json`;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -72,7 +75,7 @@ function fmtDateTime(v) {
   }
 }
 
-/** Salinan skim yang boleh disunting (tanpa medan Firestore seperti updatedAt). */
+/** Salinan skim yang boleh disunting (tanpa medan seperti updatedAt). */
 function editable(g) {
   return {
     version: g.version || '',
@@ -156,7 +159,7 @@ export default function Admin() {
     if (pendingAck) await saveWatchAck(pendingAck, uid);
     setDirty(false);
     setPendingAck(null);
-    toast.saved(status, 'Skim KPM diterbitkan — semua guru dikemas kini serta-merta');
+    toast.saved(status, 'Skim KPM disimpan. Muat turun tetapan.json & muat naik ke GitHub untuk semua pengguna.');
   };
 
   const discard = () => {
@@ -172,10 +175,11 @@ export default function Admin() {
           <h2 className="flex items-center gap-2 text-xl font-bold text-ink sm:text-2xl">
             <ShieldCheck size={24} className="text-wine-700" /> Panel Admin
           </h2>
-          <p className="text-sm text-ink-mute">Logo & nama sistem, skim pemarkahan KPM (masa nyata), pemantau KPM, akaun guru dan imbasan AI.</p>
+          <p className="text-sm text-ink-mute">Logo & nama sistem, skim pemarkahan KPM dan pemantau KPM. Diterbitkan melalui GitHub.</p>
         </div>
         <AdminStats />
       </div>
+      <GitHubPublish />
       <motion.div variants={item} className="max-w-full">
         <Segmented value={tab} onChange={setTab} options={TABS} />
       </motion.div>
@@ -185,36 +189,79 @@ export default function Admin() {
         setDirty(true);
       }} />}
       {tab === 'pemantau' && <WatchTab watchState={watchState} onApply={applyDetected} />}
-      {tab === 'guru' && <TeachersTab />}
-      {tab === 'ai' && <AiTab />}
     </motion.div>
   );
 }
 
 // ------------------------------------------------------------- statistik
 function AdminStats() {
-  const [c, setC] = useState(null);
-  useEffect(() => {
-    let live = true;
-    adminCounts().then((r) => live && setC(r));
-    return () => {
-      live = false;
-    };
-  }, []);
+  const { classes, students } = useData();
   const items = [
-    { label: 'Guru', value: c?.teachers, icon: Users },
-    { label: 'Kelas', value: c?.classes, icon: School },
-    { label: 'Murid', value: c?.students, icon: GraduationCap }
+    { label: 'Kelas', value: classes.length, icon: School },
+    { label: 'Murid', value: students.length, icon: GraduationCap }
   ];
   return (
     <div className="flex flex-wrap gap-2">
       {items.map((it) => (
         <span key={it.label} className="inline-flex items-center gap-2 rounded-2xl border border-white/60 bg-white/55 px-3 py-2 text-xs text-ink-soft">
           <it.icon size={15} className="text-wine-700" />
-          <span className="text-base font-extrabold tabular-nums text-ink">{c === null ? <Spinner size={12} /> : it.value ?? '–'}</span> {it.label}
+          <span className="text-base font-extrabold tabular-nums text-ink">{it.value}</span> {it.label}
         </span>
       ))}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- GitHub
+function GitHubPublish() {
+  const toast = useToast();
+  useData(); // kemas kini paparan apabila tetapan berubah
+  const src = settingsSource();
+  const hasLocal = src.localApp || src.localGrading;
+  const download = () => {
+    const blob = new Blob([JSON.stringify(buildSettingsFile(), null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'tetapan.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast.success('tetapan.json dimuat turun. Muat naik ke folder docs di GitHub.');
+  };
+  const reset = async () => {
+    await resetLocalSettings();
+    toast.success('Kembali guna tetapan dari GitHub');
+  };
+  return (
+    <motion.div variants={item}>
+      <GlassCard className="p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-2 font-bold text-ink">
+              <ExternalLink size={17} className="text-wine-700" /> Terbit untuk semua pengguna (GitHub)
+            </p>
+            <p className="mt-1 text-sm text-ink-soft">
+              Simpan di sini dahulu (berkuat kuasa pada peranti ini). Kemudian <b>muat turun tetapan.json</b> dan muat naik ke folder <code>docs</code> dalam repo GitHub. Semua guru dapat tetapan baharu dalam 1–2 minit.
+            </p>
+            <p className="mt-1 text-xs text-ink-mute">{hasLocal ? 'Ada suntingan tempatan yang belum tentu diterbitkan ke GitHub.' : src.remoteApp || src.remoteGrading ? 'Sedang guna tetapan dari GitHub.' : 'Sedang guna tetapan lalai.'}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn btn-wine" onClick={download}>
+              <Save size={16} /> Muat turun tetapan.json
+            </button>
+            <a className="btn btn-outline" href={GH_UPLOAD} target="_blank" rel="noreferrer">
+              <ExternalLink size={16} /> Muat naik di GitHub
+            </a>
+            {hasLocal && (
+              <button type="button" className="btn btn-outline" onClick={reset}>
+                <RotateCcw size={16} /> Guna tetapan GitHub
+              </button>
+            )}
+          </div>
+        </div>
+      </GlassCard>
+    </motion.div>
   );
 }
 
@@ -251,7 +298,7 @@ function GeneralTab() {
     setBusy('logo');
     try {
       const url = await resizeImageFile(f, 512, 250000);
-      toast.saved(await saveAppSettings({ logo: url }, uid), 'Logo sistem dikemas kini untuk semua pengguna');
+      toast.saved(await saveAppSettings({ logo: url }, uid), 'Logo sistem dikemas kini pada peranti ini');
     } catch (err) {
       toast.error(err?.message || 'Gagal memuat naik logo.');
     } finally {
@@ -274,7 +321,7 @@ function GeneralTab() {
   return (
     <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
       <GlassCard className="p-4 sm:p-5">
-        <SectionTitle title="Identiti sistem" subtitle="Dipaparkan di skrin log masuk, bar sisi, laporan PDF/Word dan cetakan." />
+        <SectionTitle title="Identiti sistem" subtitle="Dipaparkan di skrin pembuka, bar sisi, laporan PDF/Word dan cetakan." />
         <div className="mb-5 flex flex-wrap items-center gap-4">
           <span className="grid h-24 w-24 place-items-center overflow-hidden rounded-3xl border border-white/70 bg-gradient-to-br from-wine-700 to-wine-900 shadow-wine">
             {app.logo ? <img src={app.logo} alt="Logo sistem" className="h-full w-full object-contain p-2" /> : <img src="./icons/logo.svg" alt="Logo lalai" className="h-[70%] w-[70%]" />}
@@ -317,10 +364,10 @@ function GeneralTab() {
           </div>
           <div className="mt-4 space-y-2 text-xs text-white/80">
             <p className="flex items-start gap-2">
-              <Info size={14} className="mt-0.5 shrink-0" /> Perubahan logo & nama berkuat kuasa serta-merta pada semua peranti (masa nyata).
+              <Info size={14} className="mt-0.5 shrink-0" /> Disimpan pada peranti ini dahulu. Untuk semua pengguna, muat turun tetapan.json dan muat naik ke GitHub.
             </p>
             <p className="flex items-start gap-2">
-              <ShieldCheck size={14} className="mt-0.5 shrink-0" /> Hanya akaun admin (ditetapkan dalam peraturan Firestore) boleh menukar tetapan ini.
+              <ShieldCheck size={14} className="mt-0.5 shrink-0" /> Hanya pemilik repo GitHub boleh menukar tetapan untuk semua pengguna.
             </p>
           </div>
         </div>
@@ -372,7 +419,7 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
       <GlassCard className="p-4 sm:p-5">
         <SectionTitle
           title="Skim pemarkahan aktif"
-          subtitle={`Sumber: ${gradingSource === 'firestore' ? 'pangkalan data (masa nyata)' : 'salinan lalai dalam aplikasi'} · versi langsung ${grading.version} · disemak ${grading.reviewedAt || '–'}`}
+          subtitle={`Sumber: ${gradingSource === 'tetapan' ? 'tetapan admin' : 'skim lalai KPM dalam aplikasi'} · versi langsung ${grading.version} · disemak ${grading.reviewedAt || '–'}`}
           right={
             <div className="flex flex-wrap gap-2">
               <button type="button" className="btn btn-sm btn-outline" onClick={onDefaults} title="Muatkan skim lalai KPM ke editor">
@@ -461,7 +508,7 @@ function SchemeTab({ draft, update, dirty, pendingAck, onPublish, onDiscard, onD
         busy={busy}
         title="Terbitkan skim pemarkahan?"
         confirmText="Terbitkan sekarang"
-        message="Semua gred murid pada semua peranti guru akan dikira semula serta-merta mengikut skim ini. Markah asal murid tidak diubah."
+        message="Semua gred murid dikira semula mengikut skim ini. Markah asal murid tidak diubah. Muat naik tetapan.json ke GitHub supaya semua guru turut dikemas kini."
       >
         <p className="mt-2 text-xs text-ink-mute">Versi {draft.version} · berkuat kuasa {draft.effectiveDate || '–'}</p>
       </ConfirmDialog>
@@ -702,7 +749,7 @@ function WatchTab({ watchState, onApply }) {
             <li>Setiap Isnin, GitHub Action menyemak dokumen rasmi KPM (Panduan UASA) dan sumber sekunder untuk jadual julat gred.</li>
             <li>Jika julat berubah, isu GitHub dibuka dan amaran <b>“KPM berubah?”</b> muncul di bar atas akaun admin.</li>
             <li>Admin menekan <b>Semak & guna julat dikesan</b>, menyemak di editor, kemudian <b>Simpan & terbitkan</b>.</li>
-            <li>Semua peranti guru dikira semula serta-merta (masa nyata) — markah asal tidak berubah.</li>
+            <li>Muat turun tetapan.json dan muat naik ke GitHub — semua guru dikemas kini, markah asal tidak berubah.</li>
           </ol>
           <p className="mt-3 text-xs text-white/70">SPM: Lembaga Peperiksaan tidak menerbitkan julat gred tetap (sempadan ditetapkan setiap tahun), jadi skala SPM dalam sistem ialah skala lazim sekolah dan boleh disunting manual.</p>
           <a href={WORKFLOW_URL} target="_blank" rel="noopener noreferrer" className="btn btn-light btn-sm mt-4">
@@ -720,179 +767,6 @@ function WatchTab({ watchState, onApply }) {
             </a>
           )}
           {watch?.ackHash && <p className="mt-3 text-xs text-ink-mute">Semakan admin terakhir: {fmtDateTime(watch.ackAt)}</p>}
-        </GlassCard>
-      </motion.div>
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ guru
-function TeachersTab() {
-  const { uid } = useAuth();
-  const toast = useToast();
-  const [list, setList] = useState(null);
-  const [error, setError] = useState('');
-  const [q, setQ] = useState('');
-  const [target, setTarget] = useState(null);
-  const [busy, setBusy] = useState(false);
-
-  const load = async () => {
-    setError('');
-    setList(null);
-    try {
-      const rows = await listTeachers();
-      rows.sort((a, b) => (tsDate(b.lastLoginAt)?.getTime() || 0) - (tsDate(a.lastLoginAt)?.getTime() || 0));
-      setList(rows);
-    } catch (e) {
-      setError(e?.code === 'permission-denied' ? 'Tiada kebenaran membaca senarai guru (semak peraturan Firestore).' : e?.message || 'Ralat memuat senarai guru.');
-      setList([]);
-    }
-  };
-  useEffect(() => {
-    load();
-  }, []);
-
-  const shown = useMemo(() => {
-    const t = norm(q);
-    return (list || []).filter((x) => !t || norm(`${x.name} ${x.email} ${x.schoolName}`).includes(t));
-  }, [list, q]);
-
-  const toggle = async () => {
-    if (!target) return;
-    setBusy(true);
-    try {
-      const next = !target.disabled;
-      toast.saved(await setTeacherDisabled(target.id, next), next ? 'Akaun guru disekat' : 'Akaun guru diaktifkan semula');
-      setList((l) => l.map((x) => (x.id === target.id ? { ...x, disabled: next } : x)));
-      setTarget(null);
-    } catch (e) {
-      toast.error(e?.message || 'Gagal mengemas kini.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <GlassCard className="p-3 sm:p-5">
-      <SectionTitle
-        title="Akaun guru"
-        subtitle={list ? `${list.length} guru berdaftar · ${list.filter((x) => x.disabled).length} disekat` : 'Memuatkan…'}
-        right={
-          <button type="button" className="btn btn-sm btn-outline" onClick={load}>
-            <RefreshCw size={14} /> Muat semula
-          </button>
-        }
-      />
-      <div className="relative mb-3">
-        <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-wine-700/60" />
-        <input className="field pl-10" placeholder="Cari nama, e-mel atau sekolah…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari guru" />
-      </div>
-      {error && <p className="mb-3 rounded-2xl bg-red-50/90 p-3 text-sm text-red-800">{error}</p>}
-      {list === null ? (
-        <div className="grid place-items-center py-10">
-          <Spinner size={28} />
-        </div>
-      ) : shown.length === 0 ? (
-        <EmptyState icon={Users} title="Tiada guru" text={q ? 'Tiada padanan carian.' : 'Belum ada guru mendaftar.'} />
-      ) : (
-        <ul className="divide-y divide-wine-900/5">
-          {shown.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-3 py-3">
-              <Avatar name={t.name || t.email} size={38} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {t.name || '(tiada nama)'} {t.id === uid && <span className="chip chip-wine ml-1 !py-0.5">Anda</span>}
-                </p>
-                <p className="truncate text-xs text-ink-mute">
-                  {t.email || '–'} · {t.schoolName || 'Sekolah belum ditetapkan'}
-                </p>
-                <p className="text-[0.7rem] text-ink-mute">
-                  Daftar {fmtDateTime(t.createdAt)} · Log masuk {fmtDateTime(t.lastLoginAt)} · {t.provider === 'google.com' ? 'Google' : 'E-mel'}
-                </p>
-              </div>
-              <span className={`chip ${t.disabled ? 'chip-down' : 'chip-up'}`}>{t.disabled ? 'Disekat' : 'Aktif'}</span>
-              {t.id !== uid && (
-                <button type="button" className={`btn btn-sm ${t.disabled ? 'btn-outline' : 'btn-outline text-red-700'}`} onClick={() => setTarget(t)}>
-                  {t.disabled ? <UserCheck size={14} /> : <UserX size={14} />} {t.disabled ? 'Aktifkan' : 'Sekat'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <ConfirmDialog
-        open={!!target}
-        onClose={() => setTarget(null)}
-        onConfirm={toggle}
-        busy={busy}
-        danger={!target?.disabled}
-        title={target?.disabled ? 'Aktifkan semula akaun?' : 'Sekat akaun guru?'}
-        confirmText={target?.disabled ? 'Aktifkan' : 'Sekat akaun'}
-        message={target?.disabled ? `${target?.name || target?.email} boleh menggunakan sistem semula.` : `${target?.name || target?.email} tidak lagi boleh mengakses sistem. Data murid guru ini TIDAK dipadam.`}
-      />
-    </GlassCard>
-  );
-}
-
-// -------------------------------------------------------------------- AI
-const AI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'];
-
-function AiTab() {
-  const { ai } = useData();
-  const { uid } = useAuth();
-  const toast = useToast();
-  const [enabled, setEnabled] = useState(!!ai.enabled);
-  const [model, setModel] = useState(ai.model || AI_MODELS[0]);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setEnabled(!!ai.enabled);
-    setModel(ai.model || AI_MODELS[0]);
-  }, [ai.enabled, ai.model]);
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      toast.saved(await saveAiSettings({ enabled, model: model.trim() || AI_MODELS[0] }, uid), enabled ? 'Imbasan AI diaktifkan' : 'Imbasan AI dimatikan');
-    } catch (e) {
-      toast.error(e?.message || 'Gagal menyimpan.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      <GlassCard className="p-4 sm:p-5">
-        <SectionTitle title={<span className="inline-flex items-center gap-2"><Sparkles size={17} className="text-wine-700" />Imbasan AI (pilihan)</span>} subtitle="Bantu membaca gambar/foto senarai markah yang sukar (tulisan tangan, foto senget). Lalai: dimatikan." />
-        <div className="space-y-4">
-          <Check checked={enabled} onChange={(v) => setEnabled(!!v)} label={<span className="text-sm font-semibold text-ink">Aktifkan imbasan AI untuk semua guru</span>} />
-          <div>
-            <TextField label="Model Gemini" value={model} onChange={(e) => setModel(e.target.value.slice(0, 60))} list="spa-ai-models" disabled={!enabled} />
-            <datalist id="spa-ai-models">
-              {AI_MODELS.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
-          </div>
-          <div className="flex justify-end">
-            <button type="button" className="btn btn-wine" onClick={save} disabled={busy}>
-              {busy ? <Spinner size={16} /> : <Save size={16} />} Simpan
-            </button>
-          </div>
-        </div>
-      </GlassCard>
-      <motion.div variants={item} className="space-y-4">
-        <div className="rounded-3xl border border-amber-200 bg-amber-50/90 p-5 text-amber-950">
-          <p className="flex items-center gap-2 font-bold">
-            <AlertTriangle size={17} /> Privasi data murid
-          </p>
-          <p className="mt-2 text-sm">Apabila diaktifkan, gambar/fail yang diimbas (mengandungi nama & markah murid) dihantar ke Google Gemini melalui Firebase AI Logic. Pastikan sekolah membenarkan pemprosesan data murid oleh pihak ketiga (PDPA).</p>
-          <p className="mt-2 text-sm">Jika dimatikan, sistem tetap membaca fail menggunakan OCR <b>dalam peranti</b> — tiada data murid dihantar keluar.</p>
-        </div>
-        <GlassCard className="p-4 text-sm text-ink-soft">
-          <p className="font-semibold text-ink">Keperluan</p>
-          <p className="mt-1">Aktifkan <b>Firebase AI Logic (Gemini Developer API)</b> dalam Firebase Console projek ini. Jika tidak tersedia, sistem kembali ke OCR biasa secara automatik tanpa ralat.</p>
         </GlassCard>
       </motion.div>
     </div>

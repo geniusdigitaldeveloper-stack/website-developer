@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 /**
  * Isi semula borang TEPAT ketika modal dibuka (semasa render — tiada tetingkap nilai lalai),
- * dan JANGAN isi semula apabila data langsung (snapshot Firestore) berubah semasa guru menaip.
+ * dan JANGAN isi semula apabila data langsung (data tersimpan) berubah semasa guru menaip.
  * `key` berubah (cth. id kelas lain) juga mengisi semula.
  */
 export function useResetOnOpen(open, key, reset) {

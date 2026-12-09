@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { User, School, KeyRound, Save, ImagePlus, Trash2, LogOut, ShieldCheck, BadgeCheck, Smartphone, Download, BookOpen } from 'lucide-react';
+import { User, School, Save, ImagePlus, Trash2, ShieldCheck, BadgeCheck, Smartphone, Download, BookOpen, DatabaseBackup, Upload, HardDrive } from 'lucide-react';
 import GlassCard from '../components/ui/GlassCard.jsx';
-import { TextField, PasswordField } from '../components/ui/Field.jsx';
+import { TextField } from '../components/ui/Field.jsx';
 import { SectionTitle, Spinner, Segmented } from '../components/ui/Misc.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useData } from '../context/DataContext.jsx';
-import { updateTeacher } from '../lib/store.js';
-import { changePassword, passwordProblems, authMessage, logout, hasPasswordProvider } from '../lib/auth.js';
+import { updateTeacher, exportBackup, importBackup } from '../lib/store.js';
+import { ConfirmDialog } from '../components/ui/Modal.jsx';
 import { resizeImageFile } from '../lib/image.js';
 import { describeScheme } from '../lib/kpm.js';
 import { navigate } from '../lib/router.js';
@@ -23,14 +23,14 @@ if (typeof window !== 'undefined') {
 }
 
 export default function Settings() {
-  const { uid, user, isAdmin } = useAuth();
-  const { teacher, grading, gradingSource } = useData();
+  const { uid } = useAuth();
+  const { teacher, grading, gradingSource, classes, students } = useData();
   const toast = useToast();
   const fileRef = useRef(null);
   const [form, setForm] = useState({ name: '', schoolName: '', phone: '' });
   const [busy, setBusy] = useState('');
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [pwError, setPwError] = useState('');
+  const backupRef = useRef(null);
+  const [restore, setRestore] = useState(null);
   const [schemeTab, setSchemeTab] = useState('uasa');
   const [canInstall, setCanInstall] = useState(!!deferredPrompt);
 
@@ -75,19 +75,41 @@ export default function Settings() {
     }
   };
 
-  const savePassword = async (e) => {
-    e.preventDefault();
-    setPwError('');
-    const probs = passwordProblems(pw.next);
-    if (probs.length) return setPwError(`Kata laluan baharu: ${probs.join(', ').toLowerCase()}.`);
-    if (pw.next !== pw.confirm) return setPwError('Pengesahan kata laluan tidak sepadan.');
-    setBusy('pw');
+  const downloadBackup = () => {
+    const data = exportBackup();
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `sandaran-pemarkahan-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast.success('Fail sandaran dimuat turun');
+  };
+
+  const onBackupFile = async (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (!f) return;
     try {
-      await changePassword(pw.current, pw.next);
-      setPw({ current: '', next: '', confirm: '' });
-      toast.success('Kata laluan ditukar');
+      const json = JSON.parse(await f.text());
+      if (json?.jenis !== 'sistem-pemarkahan-akademik') throw new Error('Fail ini bukan sandaran Sistem Pemarkahan Akademik.');
+      setRestore(json);
     } catch (err) {
-      setPwError(authMessage(err));
+      toast.error(err?.message?.startsWith('Fail') ? err.message : 'Fail sandaran tidak dapat dibaca.');
+    }
+  };
+
+  const doRestore = async (mode) => {
+    const json = restore;
+    setRestore(null);
+    setBusy('restore');
+    try {
+      await importBackup(json, { mode });
+      toast.success(`Sandaran dipulihkan: ${Object.keys(json.students || {}).length} murid, ${Object.keys(json.classes || {}).length} kelas`);
+    } catch (err) {
+      toast.error(err?.message || 'Gagal memulihkan sandaran.');
     } finally {
       setBusy('');
     }
@@ -107,7 +129,7 @@ export default function Settings() {
     <motion.div variants={stagger(0.07)} initial="initial" animate="animate" className="space-y-5">
       <div>
         <h2 className="text-xl font-bold text-ink sm:text-2xl">Tetapan</h2>
-        <p className="text-sm text-ink-mute">{user?.email}</p>
+        <p className="text-sm text-ink-mute">Profil, sandaran data & skim pemarkahan</p>
       </div>
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <GlassCard className="p-4 sm:p-5">
@@ -140,36 +162,35 @@ export default function Settings() {
         </GlassCard>
 
         <GlassCard className="p-4 sm:p-5">
-          <SectionTitle title={<span className="inline-flex items-center gap-2"><KeyRound size={17} className="text-wine-700" />Keselamatan</span>} subtitle={hasPasswordProvider(user) ? 'Tukar kata laluan akaun anda.' : 'Akaun ini belum mempunyai kata laluan.'} />
-          <form onSubmit={savePassword} className="space-y-3">
-            <input type="email" autoComplete="username" value={user?.email || ''} readOnly hidden />
-            <PasswordField label="Kata laluan semasa" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} autoComplete="current-password" />
-            <PasswordField label="Kata laluan baharu" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" showStrength />
-            <PasswordField label="Sahkan kata laluan baharu" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" error={pw.confirm && pw.confirm !== pw.next ? 'Tidak sepadan' : undefined} />
-            {pwError && <p className="rounded-xl bg-red-50/90 px-3 py-2 text-sm text-red-800">{pwError}</p>}
-            <div className="flex justify-end">
-              <button type="submit" className="btn btn-dark" disabled={busy === 'pw' || !pw.current || !pw.next}>
-                {busy === 'pw' ? <Spinner size={16} /> : <KeyRound size={16} />} Tukar kata laluan
-              </button>
-            </div>
-          </form>
+          <SectionTitle title={<span className="inline-flex items-center gap-2"><DatabaseBackup size={17} className="text-wine-700" />Data & sandaran</span>} subtitle="Tiada log masuk. Semua data disimpan dalam peranti ini sahaja." />
+          <div className="flex items-center gap-3 rounded-2xl bg-white/55 p-3">
+            <HardDrive size={22} className="shrink-0 text-wine-700" />
+            <p className="text-sm text-ink-soft">
+              <b className="tabular-nums">{students.length}</b> murid · <b className="tabular-nums">{classes.length}</b> kelas tersimpan dalam pelayar peranti ini.
+            </p>
+          </div>
+          <p className="mt-3 text-sm text-ink-soft">Simpan sandaran selalu. Guna fail sandaran untuk memindahkan data ke telefon/komputer lain, atau jika data pelayar dipadam.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" className="btn btn-wine" onClick={downloadBackup}>
+              <Download size={16} /> Muat turun sandaran
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => backupRef.current?.click()} disabled={busy === 'restore'}>
+              {busy === 'restore' ? <Spinner size={16} /> : <Upload size={16} />} Pulihkan sandaran
+            </button>
+            <input ref={backupRef} type="file" accept="application/json,.json" hidden onChange={onBackupFile} />
+          </div>
           <div className="mt-5 flex flex-wrap gap-2 border-t border-wine-900/10 pt-4">
-            {isAdmin && (
-              <button type="button" className="btn btn-sm btn-wine" onClick={() => navigate('/admin')}>
-                <ShieldCheck size={14} /> Panel Admin
-              </button>
-            )}
+            <button type="button" className="btn btn-sm btn-outline" onClick={() => navigate('/admin')}>
+              <ShieldCheck size={14} /> Panel Admin
+            </button>
             {canInstall && (
               <button type="button" className="btn btn-sm btn-outline" onClick={install}>
                 <Download size={14} /> Pasang aplikasi
               </button>
             )}
-            <button type="button" className="btn btn-sm btn-outline text-red-700" onClick={() => logout()}>
-              <LogOut size={14} /> Log keluar
-            </button>
           </div>
           <p className="mt-3 flex items-start gap-1.5 text-xs text-ink-mute">
-            <Smartphone size={13} className="mt-0.5 shrink-0" /> Boleh dipasang pada telefon, tablet & komputer (Tambah ke Skrin Utama). Data boleh dilihat & diedit tanpa internet dan disegerak semula secara automatik.
+            <Smartphone size={13} className="mt-0.5 shrink-0" /> Boleh dipasang pada telefon, tablet & komputer (Tambah ke Skrin Utama) dan berfungsi tanpa internet.
           </p>
         </GlassCard>
       </div>
@@ -177,8 +198,8 @@ export default function Settings() {
       <GlassCard className="p-4 sm:p-5">
         <SectionTitle
           title={<span className="inline-flex items-center gap-2"><BookOpen size={17} className="text-wine-700" />Skim pemarkahan KPM aktif</span>}
-          subtitle={`Versi ${grading.version} · berkuat kuasa ${grading.effectiveDate || '–'} · disemak ${grading.reviewedAt || '–'} · ${gradingSource === 'firestore' ? 'dikemas kini masa nyata oleh admin' : 'salinan lalai'}`}
-          right={<span className="chip chip-up"><BadgeCheck size={12} /> Masa nyata</span>}
+          subtitle={`Versi ${grading.version} · berkuat kuasa ${grading.effectiveDate || '–'} · disemak ${grading.reviewedAt || '–'} · ${gradingSource === 'tetapan' ? 'ditetapkan oleh admin' : 'skim lalai KPM'}`}
+          right={<span className="chip chip-up"><BadgeCheck size={12} /> Aktif</span>}
         />
         {grading.note && <p className="mb-3 rounded-2xl bg-white/55 p-3 text-sm text-ink-soft">{grading.note}</p>}
         <Segmented value={schemeTab} onChange={setSchemeTab} size="sm" options={[...Object.values(grading.schemes).map((s) => ({ value: s.id, label: s.short || s.name })), { value: 'tp', label: 'Tahap Penguasaan' }]} />
@@ -237,6 +258,18 @@ export default function Settings() {
           ) : null}
         </div>
       </GlassCard>
+      <ConfirmDialog
+        open={!!restore}
+        onClose={() => setRestore(null)}
+        title="Pulihkan sandaran?"
+        message={restore ? `Fail mengandungi ${Object.keys(restore.students || {}).length} murid dan ${Object.keys(restore.classes || {}).length} kelas. "Gabung" mengekalkan data sedia ada; "Ganti semua" memadam data dalam peranti ini dahulu.` : ''}
+        confirmText="Gabung"
+        onConfirm={() => doRestore('merge')}
+      >
+        <button type="button" className="btn btn-sm btn-outline mt-3 text-red-700" onClick={() => doRestore('replace')}>
+          Ganti semua data
+        </button>
+      </ConfirmDialog>
     </motion.div>
   );
 }

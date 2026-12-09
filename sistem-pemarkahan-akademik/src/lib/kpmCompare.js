@@ -42,7 +42,7 @@ export function mergeDetectedBands(currentScheme, detected) {
 }
 
 /**
- * Bandingkan laporan pemantau dengan skim AKTIF (Firestore) — bukan skim lalai.
+ * Bandingkan laporan pemantau dengan skim AKTIF (tetapan admin) — bukan skim lalai.
  * @returns {{ changes: Array<{scheme:string, name:string, grade:string, from:string|null, to:string|null}>, checked: string[] }}
  */
 export function compareReport(report, grading) {

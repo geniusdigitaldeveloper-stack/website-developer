@@ -1,4 +1,4 @@
-// Kecilkan gambar (logo) sebelum disimpan dalam Firestore (had dokumen 1 MiB)
+// Kecilkan gambar (logo) sebelum disimpan (tetapan.json / peranti)
 
 function loadImage(file) {
   return new Promise((resolve, reject) => {

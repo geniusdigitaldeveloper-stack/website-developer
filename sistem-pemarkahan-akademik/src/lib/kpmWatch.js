@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 const REPO = import.meta.env.VITE_KPM_WATCH_REPO || 'geniusdigitaldeveloper-stack/website-developer';
-const BRANCH = import.meta.env.VITE_KPM_WATCH_BRANCH || 'main';
+const BRANCH = import.meta.env.VITE_KPM_WATCH_BRANCH || 'claude/eloquent-cori-fd5b4o';
 const REMOTE = import.meta.env.VITE_KPM_WATCH_URL || `https://raw.githubusercontent.com/${REPO}/${BRANCH}/sistem-pemarkahan-akademik/public/kpm-watch.json`;
 const LOCAL = './kpm-watch.json';
 const RUNS = `https://api.github.com/repos/${REPO}/actions/workflows/kpm-watch.yml/runs?per_page=1`;

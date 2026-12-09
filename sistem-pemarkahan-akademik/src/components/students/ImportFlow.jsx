@@ -45,7 +45,7 @@ const ALL_STAGES = [...STAGES.rendah, ...STAGES.menengah];
  */
 export default function ImportFlow({ open, onClose, files, manual = false, preset = {}, onDone }) {
   const { uid } = useAuth();
-  const { classes, classById, students, grading, ai, teacher } = useData();
+  const { classes, classById, students, grading, teacher } = useData();
   const toast = useToast();
   const [phase, setPhase] = useState('reading');
   const [progress, setProgress] = useState({ status: 'Menyediakan…', progress: 0, file: '', index: 0, total: 0 });
@@ -109,7 +109,6 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
     setDraft(null);
     setProgress({ status: 'Membaca fail…', progress: 0, file: files[0]?.name || '', index: 0, total: files.length });
     readFiles(files, {
-      ai,
       onProgress: (p) => {
         if (!cancelled) setProgress((cur) => ({ ...cur, ...p, progress: typeof p.progress === 'number' ? p.progress : cur.progress }));
       }
@@ -245,7 +244,7 @@ export default function ImportFlow({ open, onClose, files, manual = false, prese
       onDone?.({ classId });
       onClose();
     } catch (e) {
-      toast.error(e?.code === 'permission-denied' ? 'Akses ditolak — peraturan pangkalan data belum dikemas kini oleh admin.' : `Gagal menyimpan: ${e?.message || e}`);
+      toast.error(`Gagal menyimpan: ${e?.message || e}`);
     } finally {
       setSaving(false);
     }

@@ -13,9 +13,7 @@ export const DEFAULT_APP = {
 };
 
 function errText(e) {
-  if (e?.code === 'permission-denied') return 'Akses data ditolak oleh peraturan Firestore. Hubungi admin.';
-  if (e?.code === 'unavailable') return 'Pelayan tidak dapat dicapai — memaparkan data tersimpan dalam peranti.';
-  return e?.message || 'Ralat memuat data.';
+  return e?.message || 'Ralat memuat data dalam peranti.';
 }
 
 export function DataProvider({ children }) {
@@ -24,7 +22,6 @@ export function DataProvider({ children }) {
   const [appSettings, setAppSettings] = useState(null);
   const [gradingRaw, setGradingRaw] = useState(null);
   const [gradingLoaded, setGradingLoaded] = useState(false);
-  const [ai, setAi] = useState(null);
   const [watch, setWatch] = useState(null);
   const [teacher, setTeacher] = useState(null);
   const [classes, setClasses] = useState([]);
@@ -35,10 +32,10 @@ export function DataProvider({ children }) {
   const [error, setError] = useState('');
   const lastVersion = useRef(null);
 
-  // Tetapan awam aplikasi (logo/nama) — dibaca walaupun belum log masuk
+  // Tetapan awam aplikasi (logo/nama) — dari tetapan.json di GitHub
   useEffect(() => watchSetting('app', (d) => setAppSettings(d), () => setAppSettings(null)), []);
 
-  // Skim gred KPM aktif — MASA NYATA: perubahan admin terus dikira semula pada semua peranti
+  // Skim gred KPM aktif — perubahan admin terus dikira semula
   useEffect(() => {
     if (!uid) return undefined;
     const u1 = watchSetting(
@@ -54,16 +51,14 @@ export function DataProvider({ children }) {
       },
       () => setGradingLoaded(true)
     );
-    const u2 = watchSetting('ai', setAi, () => setAi(null));
     const u3 = watchSetting('watch', setWatch, () => setWatch(null));
     return () => {
       u1();
-      u2();
       u3();
     };
   }, [uid, toast]);
 
-  // Data guru (kelas & murid) — langganan masa nyata
+  // Data guru (kelas & murid) — disimpan dalam peranti
   useEffect(() => {
     setTeacher(null);
     setClasses([]);
@@ -128,9 +123,9 @@ export function DataProvider({ children }) {
       app,
       appRaw: appSettings,
       grading,
-      gradingSource: gradingRaw ? 'firestore' : 'default',
+      gradingSource: gradingRaw ? 'tetapan' : 'default',
       gradingLoaded,
-      ai: ai || { enabled: false },
+      ai: { enabled: false },
       watch,
       teacher,
       classes,
@@ -142,7 +137,7 @@ export function DataProvider({ children }) {
       online,
       error
     };
-  }, [appSettings, grading, gradingRaw, gradingLoaded, ai, watch, teacher, classes, students, loaded, sync, online, error]);
+  }, [appSettings, grading, gradingRaw, gradingLoaded, watch, teacher, classes, students, loaded, sync, online, error]);
 
   return <DataCtx.Provider value={value}>{children}</DataCtx.Provider>;
 }

@@ -374,16 +374,6 @@ async function ocrCanvas(canvas, opts) {
 }
 
 async function readImage(file, opts) {
-  if (opts.ai?.enabled) {
-    try {
-      const { aiExtractFromFile } = await import('./ai.js');
-      opts.onProgress?.({ status: 'Imbasan AI (Gemini)…', progress: 0.3 });
-      const d = await aiExtractFromFile(file, opts);
-      if (d && d.rows.length) return [{ label: `${file.name} (AI)`, draft: d }];
-    } catch (e) {
-      console.warn('AI extraction gagal, guna OCR', e);
-    }
-  }
   const bmp = await loadImageBitmap(file);
   const canvas = preprocessToCanvas(bmp);
   if (bmp.close) bmp.close();

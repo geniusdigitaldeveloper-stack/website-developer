@@ -1,130 +1,256 @@
-// Lapisan data Firestore (masa nyata) — koleksi berawalan spa_
-import {
-  collection,
-  doc,
-  onSnapshot,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  writeBatch,
-  serverTimestamp,
-  deleteField,
-  getDocs,
-  getCountFromServer,
-  collectionGroup
-} from 'firebase/firestore';
-import { db, COL } from '../firebase.js';
+// Lapisan data DALAM PERANTI — tiada pelayan, tiada log masuk, tiada Firebase.
+// Data murid/kelas disimpan dalam IndexedDB pelayar (sandaran: localStorage).
+// Tetapan umum (nama, logo, skim gred) dibaca dari fail tetapan.json di GitHub;
+// admin boleh menyunting dalam aplikasi dan memuat naik fail itu ke GitHub.
 import { nameKey, slug, uid as makeId, isBlank } from './text.js';
 import { subjectKeyFor, subjectDisplayName } from './subjects.js';
 import { DEFAULT_GRADING } from './kpm.js';
 
-// --------------------------------------------------------------- rujukan
-export const teacherDoc = (uid) => doc(db, COL.teachers, uid);
-export const classesCol = (uid) => collection(db, COL.teachers, uid, COL.classes);
-export const studentsCol = (uid) => collection(db, COL.teachers, uid, COL.students);
-export const classDoc = (uid, id) => doc(db, COL.teachers, uid, COL.classes, id);
-export const studentDoc = (uid, id) => doc(db, COL.teachers, uid, COL.students, id);
-export const settingsDoc = (id) => doc(db, COL.settings, id);
+export const LOCAL_UID = 'local';
+const DB_NAME = 'spa-local';
+const STORE = 'kv';
+const KEY = 'data';
+const LS_KEY = 'spa-local-data';
 
-/**
- * Tulis dengan had masa: apabila luar talian, Firestore menyimpan perubahan
- * dalam cache tempatan & menyegerak kemudian — UI tidak tergantung.
- */
-export async function safeWrite(promise, ms = 6000) {
-  let timer;
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => resolve('offline'), ms);
-  });
+const emptyState = () => ({
+  v: 1,
+  teacher: { id: LOCAL_UID, name: '', schoolName: '', schoolLogo: '', phone: '' },
+  classes: {},
+  students: {},
+  settings: { app: null, grading: null, watch: null }
+});
+
+let state = emptyState();
+let loaded = false;
+let loadPromise = null;
+let remote = { app: null, grading: null, loaded: false };
+const subs = new Set();
+const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('spa-local') : null;
+
+// ------------------------------------------------------------ IndexedDB kecil
+let dbPromise = null;
+function openDb() {
+  if (typeof indexedDB === 'undefined') return Promise.reject(new Error('no-idb'));
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const r = indexedDB.open(DB_NAME, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  return dbPromise;
+}
+async function kvGet() {
   try {
-    const r = await Promise.race([promise.then(() => 'ok'), timeout]);
-    return r;
-  } finally {
-    clearTimeout(timer);
+    const db = await openDb();
+    return await new Promise((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(KEY);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+}
+async function kvSet(value) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(value, KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch {
+    localStorage.setItem(LS_KEY, JSON.stringify(value));
   }
 }
 
-// ------------------------------------------------------------- langganan
-function snapList(snap) {
-  return snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
+function normalize(d) {
+  const base = emptyState();
+  if (!d || typeof d !== 'object') return base;
+  return {
+    v: 1,
+    teacher: { ...base.teacher, ...(d.teacher || {}), id: LOCAL_UID },
+    classes: d.classes && typeof d.classes === 'object' ? d.classes : {},
+    students: d.students && typeof d.students === 'object' ? d.students : {},
+    settings: { ...base.settings, ...(d.settings || {}) }
+  };
 }
 
-export function watchTeacher(uid, cb, onErr) {
-  return onSnapshot(teacherDoc(uid), (s) => cb(s.exists() ? { id: s.id, ...s.data({ serverTimestamps: 'estimate' }) } : null), onErr);
+function emit() {
+  for (const fn of subs) {
+    try {
+      fn();
+    } catch {
+      /* abaikan pendengar yang rosak */
+    }
+  }
 }
-export function watchClasses(uid, cb, onErr) {
-  return onSnapshot(classesCol(uid), { includeMetadataChanges: false }, (s) => cb(snapList(s).sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.name).localeCompare(String(b.name), 'ms'))), onErr);
+
+async function reloadFromDisk() {
+  const d = await kvGet();
+  state = normalize(d);
+  loaded = true;
+  emit();
 }
-export function watchStudents(uid, cb, onErr) {
-  return onSnapshot(studentsCol(uid), { includeMetadataChanges: true }, (s) => cb(snapList(s).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ms')), { pending: s.metadata.hasPendingWrites, fromCache: s.metadata.fromCache }), onErr);
+
+function ensureLoaded() {
+  if (!loadPromise) {
+    loadPromise = (async () => {
+      await reloadFromDisk();
+      try {
+        navigator.storage?.persist?.();
+      } catch {
+        /* tidak disokong */
+      }
+      loadRemote();
+    })();
+    channel?.addEventListener('message', (e) => {
+      if (e.data === 'changed') reloadFromDisk();
+    });
+  }
+  return loadPromise;
 }
-export function watchSetting(id, cb, onErr) {
-  return onSnapshot(settingsDoc(id), (s) => cb(s.exists() ? s.data({ serverTimestamps: 'estimate' }) : null), onErr || (() => cb(null)));
+
+/** Baca tetapan.json (diterbitkan di GitHub Pages bersama aplikasi). */
+async function loadRemote() {
+  try {
+    const res = await fetch(`./tetapan.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) {
+      const j = await res.json();
+      remote = { app: j?.app && typeof j.app === 'object' ? j.app : null, grading: j?.grading && j.grading.schemes ? j.grading : null, loaded: true };
+    } else remote = { ...remote, loaded: true };
+  } catch {
+    remote = { ...remote, loaded: true };
+  }
+  emit();
+}
+
+function subscribe(fn) {
+  subs.add(fn);
+  ensureLoaded().then(() => subs.has(fn) && fn());
+  return () => subs.delete(fn);
+}
+
+/** Ubah keadaan secara tak boleh ubah (immutable), simpan ke peranti, dan maklumkan semua paparan/tab. */
+async function commit(mutator) {
+  await ensureLoaded();
+  const next = {
+    ...state,
+    teacher: { ...state.teacher },
+    classes: { ...state.classes },
+    students: { ...state.students },
+    settings: { ...state.settings }
+  };
+  mutator(next);
+  state = next;
+  emit();
+  await kvSet(state);
+  channel?.postMessage('changed');
+  return 'ok';
+}
+
+/** Dikekalkan untuk keserasian: semua tulisan dalam peranti selesai serta-merta. */
+export async function safeWrite(promise) {
+  await promise;
+  return 'ok';
+}
+
+const now = () => Date.now();
+const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'ms');
+
+// ------------------------------------------------------------- langganan
+export function watchTeacher(_uid, cb) {
+  return subscribe(() => loaded && cb(state.teacher));
+}
+export function watchClasses(_uid, cb) {
+  return subscribe(() => loaded && cb(Object.values(state.classes).sort((a, b) => (b.year || 0) - (a.year || 0) || byName(a, b))));
+}
+export function watchStudents(_uid, cb) {
+  return subscribe(() => loaded && cb(Object.values(state.students).sort(byName), { pending: false, fromCache: false }));
+}
+/** Tetapan: salinan tempatan (suntingan admin pada peranti ini) mengatasi tetapan.json dari GitHub. */
+export function watchSetting(id, cb) {
+  return subscribe(() => {
+    if (!loaded) return;
+    if (id === 'app') {
+      const local = state.settings.app;
+      cb(remote.app || local ? { ...(remote.app || {}), ...(local || {}) } : null);
+    } else if (id === 'grading') cb(state.settings.grading || remote.grading || null);
+    else if (id === 'watch') cb(state.settings.watch || null);
+    else cb(null);
+  });
+}
+
+export function settingsSource() {
+  return { localApp: !!state.settings.app, localGrading: !!state.settings.grading, remoteLoaded: remote.loaded, remoteApp: !!remote.app, remoteGrading: !!remote.grading };
 }
 
 // ------------------------------------------------------------------ guru
 const TEACHER_KEYS = ['name', 'schoolName', 'schoolLogo', 'phone'];
-export function updateTeacher(uid, patch) {
-  const data = { updatedAt: serverTimestamp() };
+export function updateTeacher(_uid, patch) {
+  const data = { updatedAt: now() };
   for (const k of TEACHER_KEYS) {
     if (!(k in patch)) continue;
     const v = typeof patch[k] === 'string' ? patch[k] : '';
     if (k === 'schoolLogo') {
-      if (v && (v.length > 120000 || !v.startsWith('data:image/'))) return Promise.reject(new Error('Logo terlalu besar atau format tidak sah.'));
+      if (v && (v.length > 300000 || !v.startsWith('data:image/'))) return Promise.reject(new Error('Logo terlalu besar atau format tidak sah.'));
       data[k] = v;
     } else data[k] = v.slice(0, 160);
   }
-  return safeWrite(updateDoc(teacherDoc(uid), data));
+  return commit((s) => {
+    s.teacher = { ...s.teacher, ...data };
+  });
 }
 
 // ----------------------------------------------------------------- kelas
-export function createClass(uid, data) {
+export async function createClass(_uid, data) {
   const id = makeId('k');
   const payload = {
-    ownerUid: uid,
+    id,
     name: String(data.name || '').trim().slice(0, 120) || 'Kelas Baharu',
     level: data.level === 'menengah' ? 'menengah' : 'rendah',
     stage: data.stage || (data.level === 'menengah' ? 'F1' : 'Y1'),
     year: Number(data.year) || new Date().getFullYear(),
     schoolName: String(data.schoolName || '').trim().slice(0, 160),
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    createdAt: now(),
+    updatedAt: now()
   };
-  return safeWrite(setDoc(classDoc(uid, id), payload)).then((r) => ({ id, status: r }));
+  const status = await commit((s) => {
+    s.classes[id] = payload;
+  });
+  return { id, status };
 }
 
-export function updateClass(uid, id, data) {
-  const payload = { updatedAt: serverTimestamp() };
+export function updateClass(_uid, id, data) {
+  const payload = { updatedAt: now() };
   if ('name' in data) payload.name = String(data.name || '').trim().slice(0, 120) || 'Kelas';
   if ('level' in data) payload.level = data.level === 'menengah' ? 'menengah' : 'rendah';
   if ('stage' in data) payload.stage = data.stage;
   if ('year' in data) payload.year = Number(data.year) || new Date().getFullYear();
   if ('schoolName' in data) payload.schoolName = String(data.schoolName || '').trim().slice(0, 160);
-  return safeWrite(updateDoc(classDoc(uid, id), payload));
+  return commit((s) => {
+    if (s.classes[id]) s.classes[id] = { ...s.classes[id], ...payload };
+  });
 }
 
 /** Padam kelas; murid sama ada dipadam bersama atau dipindahkan ke "Tanpa kelas". */
-export async function deleteClass(uid, id, students, { deleteStudents = false } = {}) {
-  const ops = [];
-  for (const s of students.filter((x) => x.classId === id)) {
-    ops.push(deleteStudents ? { type: 'delete', ref: studentDoc(uid, s.id) } : { type: 'update', ref: studentDoc(uid, s.id), data: { classId: '', updatedAt: serverTimestamp() } });
-  }
-  ops.push({ type: 'delete', ref: classDoc(uid, id) });
-  return commitOps(ops);
-}
-
-async function commitOps(ops) {
-  let status = 'ok';
-  for (let i = 0; i < ops.length; i += 400) {
-    const batch = writeBatch(db);
-    for (const op of ops.slice(i, i + 400)) {
-      if (op.type === 'set') batch.set(op.ref, op.data, op.options || {});
-      else if (op.type === 'update') batch.update(op.ref, op.data);
-      else if (op.type === 'delete') batch.delete(op.ref);
+export function deleteClass(_uid, id, students, { deleteStudents = false } = {}) {
+  return commit((s) => {
+    for (const st of students.filter((x) => x.classId === id)) {
+      if (deleteStudents) delete s.students[st.id];
+      else if (s.students[st.id]) s.students[st.id] = { ...s.students[st.id], classId: '', updatedAt: now() };
     }
-    const r = await safeWrite(batch.commit(), 8000);
-    if (r === 'offline') status = 'offline';
-  }
-  return status;
+    delete s.classes[id];
+  });
 }
 
 // ----------------------------------------------------------------- murid
@@ -161,66 +287,93 @@ export function buildResult({ year, exam, stage, classId, className, subjects, s
   };
 }
 
-export async function createStudent(uid, { name, ic = '', gender = '', classId = '' }) {
-  const id = makeId('m');
-  const payload = {
-    ownerUid: uid,
+function newStudent(id, { name, ic = '', gender = '', classId = '', results = {} }) {
+  return {
+    id,
     name: String(name || '').trim().slice(0, 150),
     nameKey: nameKey(name),
     ic: String(ic || '').trim().slice(0, 30),
     gender: gender === 'L' || gender === 'P' ? gender : '',
     classId: classId || '',
-    results: {},
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp()
+    results,
+    createdAt: now(),
+    updatedAt: now()
   };
-  const status = await safeWrite(setDoc(studentDoc(uid, id), payload));
+}
+
+export async function createStudent(_uid, data) {
+  const id = makeId('m');
+  const status = await commit((s) => {
+    s.students[id] = newStudent(id, data);
+  });
   return { id, status };
 }
 
-export function updateStudentInfo(uid, id, patch) {
-  const data = { updatedAt: serverTimestamp() };
-  if ('name' in patch) {
-    data.name = String(patch.name || '').trim().slice(0, 150);
-    data.nameKey = nameKey(patch.name);
-  }
-  if ('ic' in patch) data.ic = String(patch.ic || '').trim().slice(0, 30);
-  if ('gender' in patch) data.gender = patch.gender === 'L' || patch.gender === 'P' ? patch.gender : '';
-  if ('classId' in patch) data.classId = patch.classId || '';
-  if ('notes' in patch) data.notes = String(patch.notes || '').slice(0, 2000);
-  return safeWrite(updateDoc(studentDoc(uid, id), data));
+function patchStudent(s, id, fn) {
+  const cur = s.students[id];
+  if (!cur) return;
+  const next = { ...cur, results: { ...(cur.results || {}) }, updatedAt: now() };
+  fn(next);
+  s.students[id] = next;
 }
 
-export function saveResult(uid, studentId, resultId, result) {
-  return safeWrite(updateDoc(studentDoc(uid, studentId), { [`results.${resultId}`]: result, updatedAt: serverTimestamp() }));
+export function updateStudentInfo(_uid, id, patch) {
+  return commit((s) =>
+    patchStudent(s, id, (st) => {
+      if ('name' in patch) {
+        st.name = String(patch.name || '').trim().slice(0, 150);
+        st.nameKey = nameKey(patch.name);
+      }
+      if ('ic' in patch) st.ic = String(patch.ic || '').trim().slice(0, 30);
+      if ('gender' in patch) st.gender = patch.gender === 'L' || patch.gender === 'P' ? patch.gender : '';
+      if ('classId' in patch) st.classId = patch.classId || '';
+      if ('notes' in patch) st.notes = String(patch.notes || '').slice(0, 2000);
+    })
+  );
 }
 
-export function deleteResult(uid, studentId, resultId) {
-  return safeWrite(updateDoc(studentDoc(uid, studentId), { [`results.${resultId}`]: deleteField(), updatedAt: serverTimestamp() }));
+export function saveResult(_uid, studentId, resultId, result) {
+  return commit((s) =>
+    patchStudent(s, studentId, (st) => {
+      st.results[resultId] = result;
+    })
+  );
 }
 
-export function deleteStudent(uid, id) {
-  return safeWrite(deleteDoc(studentDoc(uid, id)));
+export function deleteResult(_uid, studentId, resultId) {
+  return commit((s) =>
+    patchStudent(s, studentId, (st) => {
+      delete st.results[resultId];
+    })
+  );
 }
 
-export function deleteStudents(uid, ids) {
-  return commitOps(ids.map((id) => ({ type: 'delete', ref: studentDoc(uid, id) })));
+export function deleteStudent(_uid, id) {
+  return commit((s) => {
+    delete s.students[id];
+  });
+}
+
+export function deleteStudents(_uid, ids) {
+  return commit((s) => {
+    for (const id of ids) delete s.students[id];
+  });
 }
 
 /**
- * Simpan draf import ke Firestore.
+ * Rancang import.
  * - Padan murid sedia ada ikut No. KP, kemudian nama (dalam kelas sama dahulu).
  * - Keputusan (tahun + peperiksaan) yang sama digabung — import semula tidak menduplikasi.
  */
-export function planImport(draft, { students, classId, className, year, exam, stage }) {
+export function planImport(draft, { students, classId, year, exam }) {
   const byIc = new Map();
   const byNameClass = new Map();
-  const byName = new Map();
+  const byNameAll = new Map();
   for (const s of students) {
     if (s.ic) byIc.set(String(s.ic).replace(/\D/g, ''), s);
     const k = s.nameKey || nameKey(s.name);
     if (s.classId === classId) byNameClass.set(k, s);
-    if (!byName.has(k)) byName.set(k, s);
+    if (!byNameAll.has(k)) byNameAll.set(k, s);
   }
   const rid = resultIdFor(year, exam);
   const plan = [];
@@ -228,7 +381,7 @@ export function planImport(draft, { students, classId, className, year, exam, st
     if (row.skip || isBlank(row.name)) continue;
     const icKey = String(row.ic || '').replace(/\D/g, '');
     const k = nameKey(row.name);
-    const existing = (icKey && byIc.get(icKey)) || byNameClass.get(k) || byName.get(k) || null;
+    const existing = (icKey && byIc.get(icKey)) || byNameClass.get(k) || byNameAll.get(k) || null;
     const subjects = {};
     draft.subjects.forEach((s, i) => {
       if (s.skip) return;
@@ -242,48 +395,35 @@ export function planImport(draft, { students, classId, className, year, exam, st
   return { plan, rid, newCount: plan.filter((p) => !p.existing).length, updateCount: plan.filter((p) => p.existing).length };
 }
 
-export async function commitImport(uid, planned, { classId, className, year, exam, stage }) {
-  const ops = [];
-  for (const p of planned.plan) {
-    const result = buildResult({ year, exam, stage, classId, className, subjects: p.subjects, source: 'import' });
-    if (p.existing) {
-      const prev = p.existing.results?.[p.rid];
-      if (prev?.subjects) {
-        // gabung: nilai baharu menggantikan yang lama jika ada
-        const merged = { ...prev.subjects };
-        for (const [k, v] of Object.entries(result.subjects)) merged[k] = { ...(merged[k] || {}), ...v };
-        result.subjects = merged;
+export function commitImport(_uid, planned, { classId, className, year, exam, stage }) {
+  return commit((s) => {
+    for (const p of planned.plan) {
+      const result = buildResult({ year, exam, stage, classId, className, subjects: p.subjects, source: 'import' });
+      if (p.existing && s.students[p.existing.id]) {
+        patchStudent(s, p.existing.id, (st) => {
+          const prev = st.results?.[p.rid];
+          if (prev?.subjects) {
+            // gabung: nilai baharu menggantikan yang lama jika ada
+            const merged = { ...prev.subjects };
+            for (const [k, v] of Object.entries(result.subjects)) merged[k] = { ...(merged[k] || {}), ...v };
+            result.subjects = merged;
+          }
+          st.results[p.rid] = result;
+          if (classId && !st.classId) st.classId = classId;
+          if (p.row.ic && !st.ic) st.ic = String(p.row.ic).slice(0, 30);
+          if (p.row.gender && !st.gender) st.gender = p.row.gender;
+        });
+      } else {
+        const id = makeId('m');
+        s.students[id] = newStudent(id, { name: p.row.name, ic: p.row.ic, gender: p.row.gender, classId, results: { [p.rid]: result } });
       }
-      const data = { [`results.${p.rid}`]: result, updatedAt: serverTimestamp() };
-      if (classId && !p.existing.classId) data.classId = classId;
-      if (p.row.ic && !p.existing.ic) data.ic = String(p.row.ic).slice(0, 30);
-      if (p.row.gender && !p.existing.gender) data.gender = p.row.gender;
-      ops.push({ type: 'update', ref: studentDoc(uid, p.existing.id), data });
-    } else {
-      const id = makeId('m');
-      ops.push({
-        type: 'set',
-        ref: studentDoc(uid, id),
-        data: {
-          ownerUid: uid,
-          name: String(p.row.name).trim().slice(0, 150),
-          nameKey: nameKey(p.row.name),
-          ic: String(p.row.ic || '').slice(0, 30),
-          gender: p.row.gender === 'L' || p.row.gender === 'P' ? p.row.gender : '',
-          classId: classId || '',
-          results: { [p.rid]: result },
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        }
-      });
     }
-  }
-  return commitOps(ops);
+  });
 }
 
 // ------------------------------------------------------------------ admin
-export function saveAppSettings(patch, adminUid) {
-  const data = { updatedAt: serverTimestamp(), updatedBy: String(adminUid || "").slice(0, 128) };
+export function saveAppSettings(patch) {
+  const data = { updatedAt: now() };
   if ('appName' in patch) data.appName = String(patch.appName || '').slice(0, 80);
   if ('tagline' in patch) data.tagline = String(patch.tagline || '').slice(0, 160);
   if ('logo' in patch) {
@@ -291,10 +431,12 @@ export function saveAppSettings(patch, adminUid) {
     if (v && (v.length > 300000 || !v.startsWith('data:image/'))) return Promise.reject(new Error('Logo terlalu besar atau format tidak sah.'));
     data.logo = v;
   }
-  return safeWrite(setDoc(settingsDoc('app'), data, { merge: true }));
+  return commit((s) => {
+    s.settings.app = { ...(s.settings.app || {}), ...data };
+  });
 }
 
-export function saveGrading(grading, adminUid) {
+export function saveGrading(grading) {
   const data = {
     version: String(grading.version || DEFAULT_GRADING.version).slice(0, 30),
     effectiveDate: String(grading.effectiveDate || '').slice(0, 20),
@@ -303,45 +445,70 @@ export function saveGrading(grading, adminUid) {
     schemes: grading.schemes,
     stageScheme: grading.stageScheme,
     tp: grading.tp,
-    updatedAt: serverTimestamp(),
-    updatedBy: String(adminUid || "").slice(0, 128)
+    updatedAt: now()
   };
-  return safeWrite(setDoc(settingsDoc('grading'), data));
+  return commit((s) => {
+    s.settings.grading = data;
+  });
 }
 
-export function saveAiSettings(patch, adminUid) {
-  return safeWrite(setDoc(settingsDoc('ai'), { enabled: !!patch.enabled, model: String(patch.model || 'gemini-2.5-flash').slice(0, 60), updatedAt: serverTimestamp(), updatedBy: String(adminUid || "").slice(0, 128) }, { merge: true }));
+export function saveWatchAck(hash) {
+  return commit((s) => {
+    s.settings.watch = { ackHash: String(hash || '').slice(0, 80), ackAt: now() };
+  });
 }
 
-export function saveWatchAck(hash, adminUid) {
-  return safeWrite(setDoc(settingsDoc('watch'), { ackHash: String(hash || '').slice(0, 80), ackAt: serverTimestamp(), ackBy: String(adminUid || "").slice(0, 128) }, { merge: true }));
+/** Buang suntingan admin pada peranti ini dan kembali guna tetapan.json dari GitHub. */
+export function resetLocalSettings(which = ['app', 'grading']) {
+  return commit((s) => {
+    for (const k of which) s.settings[k] = null;
+  });
 }
 
-export async function listTeachers() {
-  const snap = await getDocs(collection(db, COL.teachers));
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+/** Kandungan tetapan.json untuk dimuat naik ke GitHub (berkuat kuasa untuk semua pengguna). */
+export function buildSettingsFile() {
+  const app = { ...(remote.app || {}), ...(state.settings.app || {}) };
+  const grading = state.settings.grading || remote.grading || null;
+  const strip = (o) => {
+    if (!o) return o;
+    const { updatedAt, updatedBy, ...rest } = o;
+    return rest;
+  };
+  return {
+    app: { appName: app.appName || '', tagline: app.tagline || '', logo: app.logo || '' },
+    grading: strip(grading),
+    disimpanPada: new Date().toISOString()
+  };
 }
 
-export function setTeacherDisabled(uid, disabled) {
-  return safeWrite(updateDoc(teacherDoc(uid), { disabled: !!disabled, updatedAt: serverTimestamp() }));
+// ---------------------------------------------------------------- sandaran
+export function exportBackup() {
+  return {
+    jenis: 'sistem-pemarkahan-akademik',
+    versi: 1,
+    dieksportPada: new Date().toISOString(),
+    teacher: state.teacher,
+    classes: state.classes,
+    students: state.students
+  };
 }
 
-export async function adminCounts() {
-  const out = { teachers: null, students: null, classes: null };
-  try {
-    out.teachers = (await getCountFromServer(collection(db, COL.teachers))).data().count;
-  } catch {
-    /* abaikan */
+/** Pulihkan sandaran. mode 'replace' = ganti semua; 'merge' = tambah/ganti ikut ID. */
+export function importBackup(json, { mode = 'merge' } = {}) {
+  if (!json || json.jenis !== 'sistem-pemarkahan-akademik' || typeof json.students !== 'object') {
+    return Promise.reject(new Error('Fail ini bukan sandaran Sistem Pemarkahan Akademik.'));
   }
-  try {
-    out.students = (await getCountFromServer(collectionGroup(db, COL.students))).data().count;
-  } catch {
-    /* abaikan */
-  }
-  try {
-    out.classes = (await getCountFromServer(collectionGroup(db, COL.classes))).data().count;
-  } catch {
-    /* abaikan */
-  }
-  return out;
+  return commit((s) => {
+    if (mode === 'replace') {
+      s.classes = {};
+      s.students = {};
+    }
+    if (json.teacher && typeof json.teacher === 'object') s.teacher = { ...s.teacher, ...json.teacher, id: LOCAL_UID };
+    for (const [id, c] of Object.entries(json.classes || {})) if (c && typeof c === 'object') s.classes[id] = { ...c, id };
+    for (const [id, st] of Object.entries(json.students || {})) if (st && typeof st === 'object') s.students[id] = { ...st, id, results: st.results || {} };
+  });
+}
+
+export function counts() {
+  return { classes: Object.keys(state.classes).length, students: Object.keys(state.students).length };
 }

@@ -1,14 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { useAuth } from './context/AuthContext.jsx';
 import { useData } from './context/DataContext.jsx';
 import { useRoute, navigate } from './lib/router.js';
 import Shell from './components/layout/Shell.jsx';
 import Splash from './components/ui/Splash.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import { FullScreenLoader, Spinner, EmptyState } from './components/ui/Misc.jsx';
-import AuthPage from './pages/auth/AuthPage.jsx';
-import SetPasswordPage from './pages/auth/SetPasswordPage.jsx';
-import AdminLogin, { AccessDenied, BlockedScreen } from './pages/auth/AdminLogin.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Classes from './pages/Classes.jsx';
 import ClassDetail from './pages/ClassDetail.jsx';
@@ -43,7 +39,6 @@ function NotFound() {
 }
 
 function Page({ route }) {
-  const { isAdmin, adminChecked } = useAuth();
   const [a, b] = route.parts;
   if (!a) return <Dashboard />;
   if (a === 'kelas') return b ? <ClassDetail id={b} /> : <Classes />;
@@ -51,27 +46,20 @@ function Page({ route }) {
   if (a === 'analitik') return <Analytics />;
   if (a === 'laporan') return <Reports />;
   if (a === 'tetapan') return <Settings />;
-  if (a === 'admin') {
-    if (!adminChecked) return <PageLoader />;
-    return isAdmin ? <Admin /> : <AccessDenied text="Akaun ini tiada akses admin bagi sistem ini." />;
-  }
+  if (a === 'admin') return <Admin />;
   return <NotFound />;
 }
 
 export default function App() {
   const route = useRoute();
-  const { loading, user, needsPassword } = useAuth();
-  const { app, teacher } = useData();
+  const { app, loaded } = useData();
 
   useEffect(() => {
     document.title = app.appName || 'Sistem Pemarkahan Akademik';
   }, [app.appName]);
 
   let content;
-  if (loading) content = <FullScreenLoader text="Menyemak sesi…" />;
-  else if (!user) content = route.parts[0] === 'admin' ? <AdminLogin /> : <AuthPage />;
-  else if (needsPassword) content = <SetPasswordPage />;
-  else if (teacher?.disabled) content = <BlockedScreen />;
+  if (!loaded.teacher) content = <FullScreenLoader text="Memuat data…" />;
   else
     content = (
       <Shell route={route}>
@@ -87,7 +75,7 @@ export default function App() {
     <>
       <div className="app-bg" aria-hidden="true" />
       <Splash logo={app.logo} appName={app.appName} tagline={app.tagline} />
-      <ErrorBoundary resetKey={user ? 'in' : 'out'}>{content}</ErrorBoundary>
+      <ErrorBoundary resetKey="app">{content}</ErrorBoundary>
     </>
   );
 }

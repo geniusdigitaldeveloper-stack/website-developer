@@ -4,7 +4,7 @@
 // * Peperiksaan dan Tahap Penguasaan (TP) dikira BERASINGAN — TIDAK
 //   digabungkan (PBD dan UASA/peperiksaan dilaporkan secara berasingan).
 // * Skim lalai di bawah ialah salinan tempatan. Skim AKTIF dibaca secara
-//   masa nyata daripada Firestore (spa_settings/grading) — apabila admin
+//   daripada tetapan.json di GitHub (atau suntingan admin) — apabila admin
 //   mengemas kini skim selepas pekeliling KPM baharu, semua peranti
 //   guru dikemas kini serta-merta tanpa muat semula.
 // Sumber (semakan 8 Dis 2026):
@@ -150,7 +150,7 @@ export function tpPercent(tp) {
 }
 
 // ---------------------------------------------------------------------
-// Normalisasi konfigurasi (dari Firestore) — sentiasa selamat digunakan
+// Normalisasi konfigurasi (dari tetapan.json) — sentiasa selamat digunakan
 // ---------------------------------------------------------------------
 function validBands(bands) {
   if (!Array.isArray(bands) || bands.length < 2) return false;

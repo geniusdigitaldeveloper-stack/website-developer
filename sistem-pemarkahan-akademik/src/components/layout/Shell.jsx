@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { LayoutDashboard, Users, BarChart3, Printer, Settings, ShieldCheck, LogOut, CloudCheck, CloudOff, RefreshCw, Cloud, BadgeCheck, Radar } from 'lucide-react';
+import { LayoutDashboard, Users, BarChart3, Printer, Settings, ShieldCheck, HardDrive, BadgeCheck, Radar, DatabaseBackup } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useData } from '../../context/DataContext.jsx';
 import { navigate } from '../../lib/router.js';
-import { logout } from '../../lib/auth.js';
 import { useNow, fmtDate, fmtTime, greeting } from '../../lib/useClock.js';
 import { Avatar } from '../ui/Misc.jsx';
 import { page } from '../ui/motion.js';
@@ -78,8 +77,8 @@ function Sidebar({ route }) {
             <div className="truncate text-xs text-white/65">{teacher?.schoolName || user?.email}</div>
           </div>
         </div>
-        <button type="button" onClick={() => logout()} className="btn btn-ghost btn-sm mt-3 w-full text-white">
-          <LogOut size={15} /> Log keluar
+        <button type="button" onClick={() => navigate('/tetapan')} className="btn btn-ghost btn-sm mt-3 w-full text-white">
+          <DatabaseBackup size={15} /> Sandaran data
         </button>
       </div>
     </aside>
@@ -107,27 +106,10 @@ function Typewriter({ text, className = '' }) {
 }
 
 export function SyncBadge({ compact = false }) {
-  const { sync, online } = useData();
-  let Icon = CloudCheck;
-  let label = 'Disegerak';
-  let cls = 'text-emerald-700 bg-emerald-50/80';
-  if (!online) {
-    Icon = CloudOff;
-    label = 'Luar talian';
-    cls = 'text-amber-800 bg-amber-50/90';
-  } else if (sync.pending) {
-    Icon = RefreshCw;
-    label = 'Menyegerak…';
-    cls = 'text-sky-800 bg-sky-50/90';
-  } else if (sync.fromCache) {
-    Icon = Cloud;
-    label = 'Menyambung…';
-    cls = 'text-ink-soft bg-white/70';
-  }
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${cls}`} title={!online ? 'Perubahan disimpan dalam peranti dan akan disegerak apabila talian pulih.' : label} role="status">
-      <Icon size={14} className={sync.pending && online ? 'animate-spin' : ''} />
-      {!compact && <span>{label}</span>}
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50/80 px-2.5 py-1 text-xs font-semibold text-emerald-700" title="Data disimpan dalam peranti ini. Simpan sandaran di Tetapan untuk pindah ke peranti lain." role="status">
+      <HardDrive size={14} />
+      {!compact && <span>Disimpan dalam peranti</span>}
     </span>
   );
 }
@@ -176,7 +158,7 @@ function Topbar() {
             <Radar size={13} /> KPM berubah?
           </button>
         )}
-        <span className="hidden items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-wine-800 sm:inline-flex" title={gradingSource === 'firestore' ? 'Skim gred aktif dibaca masa nyata daripada pangkalan data' : 'Skim gred lalai (salinan tempatan)'}>
+        <span className="hidden items-center gap-1.5 rounded-full bg-white/70 px-2.5 py-1 text-xs font-semibold text-wine-800 sm:inline-flex" title={gradingSource === 'tetapan' ? 'Skim gred aktif daripada tetapan admin' : 'Skim gred lalai KPM'}>
           <BadgeCheck size={14} /> KPM {grading.version}
         </span>
         <SyncBadge compact />
