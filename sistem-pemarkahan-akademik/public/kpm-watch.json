@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "generator": "sistem-pemarkahan-akademik/scripts/kpm-watch.mjs",
+  "checkedAt": "2026-12-08T05:04:20.295Z",
+  "baselineVersion": "2026.12",
+  "status": "ok",
+  "hash": "3b7494c352dd1726",
+  "summary": "Tiada perubahan: julat gred dalam sumber sepadan dengan skim KPM semasa.",
+  "detected": {
+    "uasa": [
+      {
+        "grade": "A",
+        "min": 82,
+        "max": 100
+      },
+      {
+        "grade": "B",
+        "min": 66,
+        "max": 81
+      },
+      {
+        "grade": "C",
+        "min": 50,
+        "max": 65
+      },
+      {
+        "grade": "D",
+        "min": 35,
+        "max": 49
+      },
+      {
+        "grade": "E",
+        "min": 20,
+        "max": 34
+      },
+      {
+        "grade": "F",
+        "min": 0,
+        "max": 19
+      }
+    ]
+  },
+  "changes": [],
+  "notes": [],
+  "sources": [
+    {
+      "id": "moe-uasa",
+      "name": "KPM — Panduan Pengurusan dan Pentadbiran UASA (PDF rasmi, perkara 11.3)",
+      "url": "https://www.moe.gov.my/storage/files/shares/pentaksiran-berasaskan-sekolah/5.%20Panduan%20Pengurusan%20dan%20Pentadbiran%20UASA%20&%20FAQ%20UASA.pdf",
+      "official": true,
+      "ok": true,
+      "error": null,
+      "found": [
+        "uasa"
+      ],
+      "matches": {
+        "uasa": true
+      },
+      "textHash": "6717a51e1e51ca1d"
+    },
+    {
+      "id": "p360-uasa",
+      "name": "Pendidikan360 — Gred UASA",
+      "url": "https://pendidikan360.my/gred-uasa/",
+      "official": false,
+      "ok": true,
+      "error": null,
+      "found": [
+        "uasa"
+      ],
+      "matches": {
+        "uasa": true
+      }
+    },
+    {
+      "id": "p360-mpt4",
+      "name": "Pendidikan360 — Matriks Pembelajaran Tahun 4 (MPT4)",
+      "url": "https://pendidikan360.my/matriks-pembelajaran-tahun-4/",
+      "official": false,
+      "ok": true,
+      "error": null,
+      "found": [
+        "uasa"
+      ],
+      "matches": {
+        "uasa": true
+      }
+    }
+  ]
+}

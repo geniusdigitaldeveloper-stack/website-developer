@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+.firebase/
+*.log
+.env
+.env.*
+!.env.example
+test-results/
+playwright-report/
+firestore-debug.log
+ui-debug.log
+firebase/firestore.test.rules
+!.env.emulator
