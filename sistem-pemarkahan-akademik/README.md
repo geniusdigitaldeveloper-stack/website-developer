@@ -78,13 +78,19 @@ semua aplikasi, jadi **jangan sekali-kali deploy fragmen ini bersendirian** (rul
 oleh fungsi `gdIsAdmin()` dalam rules sedia ada. Custom claim boleh diberi melalui Firebase Admin SDK:
 `admin.auth().setCustomUserClaims(uid, { admin: true })`.
 
-## Log masuk Google & hosting
+## Hosting: GitHub Pages
 
-- Tambah domain hosting dalam **Firebase Console → Authentication → Settings → Authorized domains**,
-  jika tidak, log masuk Google akan gagal pada domain baharu.
-- Hos pada **laman Hosting berasingan** (cth. `firebase hosting:sites:create sistem-pemarkahan`) dan deploy
-  dengan target laman itu, supaya laman Hosting lalai aplikasi lain tidak ditimpa.
-- Aplikasi menggunakan penghala hash (`#/…`), jadi tiada rewrite khas diperlukan.
+Aplikasi dihoskan di **GitHub Pages** (bukan Firebase Hosting — website utama Genius Digital tidak disentuh).
+Firebase hanya digunakan sebagai pangkalan data (Firestore) & log masuk (Authentication).
+
+- Binaan siap terbit berada dalam folder `docs/` di akar repositori. Bina semula selepas sebarang perubahan kod:
+  `npm run build:pages` (dalam folder ini), kemudian commit folder `docs/`.
+- Tetapan sekali sahaja: GitHub → **Settings → Pages → Build and deployment → Source: Deploy from a branch**,
+  pilih cabang yang mengandungi `docs/` dan folder **/docs**, klik **Save**.
+- Link: `https://geniusdigitaldeveloper-stack.github.io/website-developer/` (Panel Admin: tambah `#/admin`).
+- **Log masuk Google**: tambah `geniusdigitaldeveloper-stack.github.io` dalam **Firebase Console → Authentication →
+  Settings → Authorized domains**. Log masuk e-mel/kata laluan berfungsi tanpa langkah ini.
+- Aplikasi menggunakan penghala hash (`#/…`) dan laluan relatif, jadi berfungsi dalam subfolder tanpa tetapan khas.
 
 ## Skim gred KPM & pemantau
 

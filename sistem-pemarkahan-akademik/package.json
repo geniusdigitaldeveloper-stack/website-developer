@@ -14,7 +14,8 @@
     "test:rules": "npm run rules:test-file && npx -y firebase-tools@15 emulators:exec --config firebase.emulator.json --only firestore --project demo-spa \"vitest run --config vitest.rules.config.js\"",
     "emulators": "npm run rules:test-file && npx -y firebase-tools@15 emulators:start --config firebase.emulator.json --only auth,firestore --project demo-spa",
     "dev:emulator": "vite --mode emulator",
-    "kpm:watch": "node scripts/kpm-watch.mjs"
+    "kpm:watch": "node scripts/kpm-watch.mjs",
+    "build:pages": "vite build --outDir ../docs --emptyOutDir && node -e \"require('fs').writeFileSync('../docs/.nojekyll', '')\""
   },
   "dependencies": {
     "@fontsource/instrument-serif": "^5.3.1",
